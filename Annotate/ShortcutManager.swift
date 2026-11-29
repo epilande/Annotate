@@ -353,36 +353,6 @@ class ShortcutManager: @unchecked Sendable {
         return true
     }
 
-    /// The number the color picker shows under each palette color, in palette order.
-    /// Worked out from the color shortcuts each time the picker opens, and never stored.
-    func colorPickerNumbers() -> [Int] {
-        Self.colorPickerNumbers(for: PaletteColor.allCases.map { binding(for: .color($0)) })
-    }
-
-    /// The color picker's numbers for these color bindings, in palette order. A color bound
-    /// to a bare digit uses that digit. Every other color keeps its palette position when no
-    /// color took it, and the colors left over take the free numbers in palette order. Only
-    /// color bindings are passed in, so a digit bound to another action doesn't move anything.
-    static func colorPickerNumbers(for bindings: [ShortcutBinding]) -> [Int] {
-        let count = bindings.count
-        var used = Set<Int>()
-        var numbers: [Int?] = bindings.map { binding in
-            guard let digit = pickerDigit(of: binding), digit <= count, used.insert(digit).inserted
-            else { return nil }
-            return digit
-        }
-        // Positions are distinct, so claiming them in any order can't collide.
-        for index in numbers.indices where numbers[index] == nil && !used.contains(index + 1) {
-            numbers[index] = index + 1
-            used.insert(index + 1)
-        }
-        var free = (1...max(count, 1)).filter { !used.contains($0) }
-        for index in numbers.indices where numbers[index] == nil && !free.isEmpty {
-            numbers[index] = free.removeFirst()
-        }
-        return numbers.map { $0 ?? 0 }
-    }
-
     /// The digit 1–9 a binding puts on a bare number key, or nil.
     static func pickerDigit(of binding: ShortcutBinding) -> Int? {
         guard binding.modifiers.isEmpty, binding.key.count == 1, let digit = Int(binding.key),

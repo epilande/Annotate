@@ -218,18 +218,17 @@ final class AnnotateCommandTests: XCTestCase {
         XCTAssertEqual(feedbackText(on: overlay), "🎨 Indigo")
     }
 
-    func testCThenANumberPicksTheColorOnThatNumber() throws {
-        // Green takes 7, so magenta, whose usual 7 is taken, moves to green's free 4.
+    func testCThenANumberPicksThePaletteSlotWhateverTheColorShortcuts() throws {
+        // Green's shortcut is 7, but in the picker 7 is still magenta's slot.
         XCTAssertTrue(ShortcutManager.shared.setShortcut("7", for: .color(.green)))
         run(.show)
 
         let picker = try openPicker("c", keyCode: 8)
         XCTAssertEqual(picker.mode, .color)
-        XCTAssertEqual(picker.digits, [1, 2, 3, 7, 5, 6, 4, 8, 9])
 
         overlay.sendEvent(try keyDown("7"))
 
-        XCTAssertTrue(appDelegate.currentColor.isClose(to: PaletteColor.green.nsColor))
+        XCTAssertTrue(appDelegate.currentColor.isClose(to: PaletteColor.magenta.nsColor))
         overlay.cancelQuickPicker()
     }
 
@@ -240,7 +239,6 @@ final class AnnotateCommandTests: XCTestCase {
 
         let picker = try openPicker("w", keyCode: 13)
         XCTAssertEqual(picker.mode, .width)
-        XCTAssertEqual(picker.digits, Array(1...QuickPickerView.widthOptions.count))
 
         overlay.sendEvent(try keyDown("2"))
 
