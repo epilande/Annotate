@@ -66,6 +66,25 @@ jobs:
             -destination "platform=macOS" \
             build 2>&1 | tee xcodebuild-build.log | xcpretty
 
+      # Optimized builds can drop App Intents types that Debug keeps (AnnotateIntents.swift),
+      # so build Release the way release.yml does and check the types are all there.
+      - name: Xcode - Release Build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Annotate.xcodeproj \
+            -scheme Annotate \
+            -configuration Release \
+            -destination "generic/platform=macOS" \
+            -derivedDataPath build/release \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee xcodebuild-release.log | xcpretty
+
+      - name: Check App Intents types in the Release build
+        run: ./scripts/ci/check_app_intents_types.py build/release/Build/Products/Release/Annotate.app
+
       - name: Xcode - Test
         run: |
           set -o pipefail

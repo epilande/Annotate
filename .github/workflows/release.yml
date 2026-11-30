@@ -87,6 +87,9 @@ jobs:
             CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build_number }} \
             clean archive | xcpretty && exit ${PIPESTATUS[0]}
 
+      - name: Check App Intents types in the archive
+        run: ./scripts/ci/check_app_intents_types.py "$ARCHIVE_PATH/Products/Applications/$APP_NAME.app"
+
       - name: Export signed app (Developer ID)
         timeout-minutes: 2
         run: |
