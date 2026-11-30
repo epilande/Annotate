@@ -88,7 +88,9 @@ jobs:
             clean archive | xcpretty && exit ${PIPESTATUS[0]}
 
       - name: Check App Intents types in the archive
-        run: ./scripts/ci/check_app_intents_types.py "$ARCHIVE_PATH/Products/Applications/$APP_NAME.app"
+        run: |
+          ./scripts/ci/check_app_intents_types.py --require-arch arm64 --require-arch x86_64 \
+            "$ARCHIVE_PATH/Products/Applications/$APP_NAME.app"
 
       - name: Export signed app (Developer ID)
         timeout-minutes: 2

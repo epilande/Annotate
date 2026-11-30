@@ -9,11 +9,16 @@ nothing in the app names (see AnnotateIntents.swift), and Debug builds never do,
 a Release build or archive.
 
 The check reads the type descriptors in each slice's __TEXT,__swift5_types section, the same
-records the runtime searches, so it works on stripped binaries too.
+records the runtime searches, so it works on stripped binaries too. It compares types by
+canonical mangled name (swift-demangle --remangle-new), which keeps the kind, so an enum doesn't
+stand in for a struct of the same name. Each slice's architecture comes from its own Mach-O
+header, not the universal header, and --require-arch fails a binary that lacks that slice.
 
-Usage: check_app_intents_types.py path/to/Annotate.app
+Usage: check_app_intents_types.py [--require-arch ARCH]... path/to/Annotate.app
+Self-test: scripts/ci/check_app_intents_types_test.sh
 """
 
+import argparse
 import json
 import plistlib
 import struct
@@ -21,34 +26,36 @@ import subprocess
 import sys
 from pathlib import Path
 
-USAGE = "usage: check_app_intents_types.py path/to/Annotate.app"
-
 FAT_MAGICS = {0xCAFEBABE: ">I", 0xCAFEBABF: ">Q"}  # FAT_MAGIC, FAT_MAGIC_64
 MH_MAGIC_64 = 0xFEEDFACF
 LC_SEGMENT_64 = 0x19
-CPU_TYPES = {0x01000007: "x86_64", 0x0100000C: "arm64"}
+CPU_TYPE_X86_64, CPU_TYPE_ARM64 = 0x01000007, 0x0100000C
+CPU_SUBTYPE_X86_64_H, CPU_SUBTYPE_ARM64E = 8, 2
 
 # Context descriptor kinds (swift/ABI/MetadataValues.h).
 KIND_MODULE = 0
-KIND_CLASS, KIND_STRUCT, KIND_ENUM = 16, 17, 18
-NOMINAL_KINDS = {KIND_CLASS, KIND_STRUCT, KIND_ENUM}
+# The mangling suffix for each nominal kind.
+NOMINAL_KINDS = {16: "C", 17: "V", 18: "O"}  # class, struct, enum
 
 
-def slices(data):
-    """Yields (arch, offset) for each Mach-O image in a thin or universal binary."""
+def slice_offsets(data):
+    """Offsets of the Mach-O images in a thin or universal binary."""
     (magic,) = struct.unpack_from(">I", data, 0)
-    if magic in FAT_MAGICS:
-        (count,) = struct.unpack_from(">I", data, 4)
-        offset_format = FAT_MAGICS[magic]
-        entry_size = 20 if magic == 0xCAFEBABE else 32
-        for index in range(count):
-            base = 8 + index * entry_size
-            (cpu,) = struct.unpack_from(">i", data, base)
-            (offset,) = struct.unpack_from(offset_format, data, base + 8)
-            yield CPU_TYPES.get(cpu & 0xFFFFFFFF, hex(cpu)), offset
-        return
-    (cpu,) = struct.unpack_from("<i", data, 4)
-    yield CPU_TYPES.get(cpu & 0xFFFFFFFF, hex(cpu)), 0
+    if magic not in FAT_MAGICS:
+        return [0]
+    (count,) = struct.unpack_from(">I", data, 4)
+    offset_format = FAT_MAGICS[magic]
+    entry_size = 20 if magic == 0xCAFEBABE else 32
+    return [struct.unpack_from(offset_format, data, 8 + index * entry_size + 8)[0] for index in range(count)]
+
+
+def arch_name(cputype, cpusubtype):
+    subtype = cpusubtype & 0xFF
+    if cputype == CPU_TYPE_ARM64:
+        return "arm64e" if subtype == CPU_SUBTYPE_ARM64E else "arm64"
+    if cputype == CPU_TYPE_X86_64:
+        return "x86_64h" if subtype == CPU_SUBTYPE_X86_64_H else "x86_64"
+    return f"cputype {cputype:#x}"
 
 
 class Image:
@@ -57,9 +64,10 @@ class Image:
     def __init__(self, data, offset):
         self.data = data
         self.offset = offset
-        magic, _, _, _, ncmds, _, _, _ = struct.unpack_from("<IiiIIIII", data, offset)
+        magic, cputype, cpusubtype, _, ncmds, _, _, _ = struct.unpack_from("<IIIIIIII", data, offset)
         if magic != MH_MAGIC_64:
             raise ValueError(f"not a 64-bit Mach-O image (magic {magic:#x})")
+        self.arch = arch_name(cputype, cpusubtype)
         self.segments = []
         self.sections = {}
         cursor = offset + 32
@@ -96,26 +104,30 @@ class Image:
         start = self.file_offset(address)
         return self.data[start : self.data.index(b"\0", start)].decode()
 
-    def context_name(self, descriptor, depth=0):
-        """The dotted name of a context, like Annotate.SetColorIntent, or None if it isn't a
-        chain of modules and nominal types in this image."""
+    def mangled_context(self, descriptor, depth=0):
+        """The mangled name of a context without word substitutions, like
+        8Annotate14SetColorIntentV, or None if it isn't a chain of modules and nominal types in
+        this image. canonical() turns it into the form the compiler writes."""
         if depth > 16:
             return None
         kind = self.uint32(descriptor) & 0x1F
         if kind not in NOMINAL_KINDS and kind != KIND_MODULE:
             return None
         name = self.c_string(self.relative(descriptor + 8))
+        if not name.isascii() or not name.replace("_", "a").isalnum():
+            return None  # would need Punycode; such a type is reported missing
+        identifier = f"{len(name)}{name}"
         if kind == KIND_MODULE:
-            return name
+            return identifier
         parent_field = descriptor + 4
         parent_offset = self.int32(parent_field)
         if parent_offset == 0 or parent_offset & 1:  # no parent, or one in another image
             return None
-        parent = self.context_name(parent_field + parent_offset, depth + 1)
-        return f"{parent}.{name}" if parent else None
+        parent = self.mangled_context(parent_field + parent_offset, depth + 1)
+        return f"{parent}{identifier}{NOMINAL_KINDS[kind]}" if parent else None
 
     def type_names(self):
-        """Names of the nominal types listed in __TEXT,__swift5_types."""
+        """Mangled names of the nominal types listed in __TEXT,__swift5_types."""
         section = self.sections.get(("__TEXT", "__swift5_types"))
         if section is None:
             return set()
@@ -125,7 +137,7 @@ class Image:
             offset = self.int32(entry)
             if offset & 0x3:  # an indirect record points into another image
                 continue
-            name = self.context_name(entry + offset)
+            name = self.mangled_context(entry + offset)
             if name:
                 names.add(name)
         return names
@@ -144,22 +156,41 @@ def mangled_type_names(value):
             yield from mangled_type_names(child)
 
 
-def demangle(mangled_names):
-    output = subprocess.run(
-        ["xcrun", "swift-demangle", "--compact", *[f"$s{name}" for name in mangled_names]],
-        check=True,
+def swift_demangle(option, mangled_names):
+    """Runs swift-demangle with option on each name, returning {name: output line}."""
+    names = sorted(set(mangled_names))
+    if not names:
+        return {}
+    result = subprocess.run(
+        ["xcrun", "swift-demangle", option, *[f"$s{name}" for name in names]],
         capture_output=True,
         text=True,
-    ).stdout.splitlines()
-    if len(output) != len(mangled_names):
-        sys.exit(f"error: swift-demangle returned {len(output)} names for {len(mangled_names)}")
-    return dict(zip(mangled_names, output))
+    )
+    if result.returncode != 0:
+        sys.exit(f"error: swift-demangle {option} failed: {result.stderr.strip()}")
+    output = result.stdout.splitlines()
+    if len(output) != len(names):
+        sys.exit(f"error: swift-demangle {option} returned {len(output)} lines for {len(names)} names")
+    return dict(zip(names, output))
+
+
+def canonical(mangled_names):
+    """{name: canonical mangled name}, so spellings of the same type compare equal."""
+    return {name: line.removeprefix("$s") for name, line in swift_demangle("--remangle-new", mangled_names).items()}
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit(USAGE)
-    app = Path(sys.argv[1])
+    parser = argparse.ArgumentParser(description="Check a built app keeps every App Intents type.")
+    parser.add_argument("app", type=Path, help="path to Annotate.app")
+    parser.add_argument(
+        "--require-arch",
+        action="append",
+        default=[],
+        metavar="ARCH",
+        help="fail unless every binary has this slice (repeatable), e.g. arm64, x86_64",
+    )
+    args = parser.parse_args()
+    app = args.app
     metadata = app / "Contents/Resources/Metadata.appintents/extract.actionsdata"
     if not metadata.is_file():
         sys.exit(f"error: {metadata} not found. Did ExtractAppIntentsMetadata run?")
@@ -172,28 +203,45 @@ def main():
     wanted = sorted(set(mangled_type_names(json.loads(metadata.read_text()))))
     if not wanted:
         sys.exit(f"error: no mangledTypeName in {metadata}")
-    expected = demangle(wanted)
+    expected = canonical(wanted)
+    readable = swift_demangle("--compact", wanted)
 
-    failed = False
+    failed = missing_types = False
     for binary in binaries:
         data = binary.read_bytes()
-        for arch, offset in slices(data):
-            present = Image(data, offset).type_names()
-            missing = [expected[name] for name in wanted if expected[name] not in present]
-            if missing:
+        try:
+            images = [Image(data, offset) for offset in slice_offsets(data)]
+        except (ValueError, struct.error) as error:
+            failed = True
+            print(f"error: {binary.name} isn't a readable Mach-O binary: {error}")
+            continue
+        archs = [image.arch for image in images]
+        if not images:
+            failed = True
+            print(f"error: {binary.name} has no Mach-O slices")
+            continue
+        for arch in args.require_arch:
+            if arch not in archs:
                 failed = True
-                print(f"error: {binary.name} ({arch}) is missing {len(missing)} of {len(wanted)} App Intents types:")
+                print(f"error: {binary.name} has no {arch} slice (has {', '.join(archs)})")
+        for image in images:
+            present = set(canonical(image.type_names()).values())
+            missing = [name for name in wanted if expected[name] not in present]
+            if missing:
+                failed = missing_types = True
+                print(
+                    f"error: {binary.name} ({image.arch}) is missing {len(missing)} of {len(wanted)} App Intents types:"
+                )
                 for name in missing:
-                    print(f"  {name}")
+                    print(f"  {readable[name]} ({name})")
             else:
-                print(f"{binary.name} ({arch}): all {len(wanted)} App Intents types present")
-    if failed:
+                print(f"{binary.name} ({image.arch}): all {len(wanted)} App Intents types present")
+    if missing_types:
         print(
             "Shortcuts can't run an action whose type is missing (ActionNotFound). "
             "List AppIntent itself in the type's conformances; see AnnotateIntents.swift."
         )
-        return 1
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

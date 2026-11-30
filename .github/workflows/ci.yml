@@ -35,6 +35,9 @@ jobs:
       - name: Verify Xcode version
         run: xcodebuild -version
 
+      - name: Check the App Intents types check against probes
+        run: ./scripts/ci/check_app_intents_types_test.sh
+
       - name: Run SwiftLint
         run: |
           swift package plugin --allow-writing-to-package-directory swiftlint
@@ -83,7 +86,9 @@ jobs:
             build 2>&1 | tee xcodebuild-release.log | xcpretty
 
       - name: Check App Intents types in the Release build
-        run: ./scripts/ci/check_app_intents_types.py build/release/Build/Products/Release/Annotate.app
+        run: |
+          ./scripts/ci/check_app_intents_types.py --require-arch arm64 --require-arch x86_64 \
+            build/release/Build/Products/Release/Annotate.app
 
       - name: Xcode - Test
         run: |
