@@ -6,6 +6,12 @@ import UniformTypeIdentifiers
 // Xcode extracts action metadata at build time and only accepts literals in titles, display
 // representations, and parameter summaries, so these can't reuse `displayName`.
 // `AnnotateIntentsTests` checks every enum case has a display representation.
+//
+// Every action lists `AppIntent` itself, not only `AnnotateCommandIntent` or
+// `AnnotateCaptureIntent`. Nothing in the app names these types, and in an optimized build the
+// compiler drops a type whose only stated conformance is to one of those internal protocols.
+// Shortcuts then can't find the action by name and fails with ActionNotFound. CI checks a
+// Release build with `scripts/ci/check_app_intents_types.py`.
 
 /// An action that runs one `AnnotateCommand` in the running app.
 protocol AnnotateCommandIntent: AppIntent {
@@ -63,7 +69,7 @@ enum AnnotateIntentError: Error, Equatable, CustomLocalizedStringResourceConvert
     }
 }
 
-struct ToggleOverlayIntent: AnnotateCommandIntent {
+struct ToggleOverlayIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Toggle Overlay"
     static let description = IntentDescription(
         "Opens the annotation overlay on the display under the pointer, or closes it if it's open.")
@@ -71,7 +77,7 @@ struct ToggleOverlayIntent: AnnotateCommandIntent {
     var command: AnnotateCommand { .toggle }
 }
 
-struct ShowOverlayIntent: AnnotateCommandIntent {
+struct ShowOverlayIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Show Overlay"
     static let description = IntentDescription(
         "Opens the annotation overlay on the display under the pointer, leaving Always-On mode.")
@@ -79,7 +85,7 @@ struct ShowOverlayIntent: AnnotateCommandIntent {
     var command: AnnotateCommand { .show }
 }
 
-struct HideOverlayIntent: AnnotateCommandIntent {
+struct HideOverlayIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Hide Overlay"
     static let description = IntentDescription(
         "Closes the annotation overlay on every display, leaving Always-On mode.")
@@ -87,7 +93,7 @@ struct HideOverlayIntent: AnnotateCommandIntent {
     var command: AnnotateCommand { .hide }
 }
 
-struct SelectToolIntent: AnnotateCommandIntent {
+struct SelectToolIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Select Tool"
     static let description = IntentDescription(
         "Selects an annotation tool and opens the overlay.")
@@ -108,7 +114,7 @@ struct SelectToolIntent: AnnotateCommandIntent {
     }
 }
 
-struct SetColorIntent: AnnotateCommandIntent {
+struct SetColorIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Set Color"
     static let description = IntentDescription(
         "Sets the annotation color to a palette slot: 1 red, 2 orange, 3 yellow, 4 green, 5 cyan, 6 indigo, 7 magenta, 8 white, 9 black. Doesn't open the overlay.")
@@ -135,7 +141,7 @@ struct SetColorIntent: AnnotateCommandIntent {
     }
 }
 
-struct ClearAnnotationsIntent: AnnotateCommandIntent {
+struct ClearAnnotationsIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Clear Annotations"
     static let description = IntentDescription(
         "Clears the annotations on every open overlay. Clear can be undone in the overlay.")
@@ -143,7 +149,7 @@ struct ClearAnnotationsIntent: AnnotateCommandIntent {
     var command: AnnotateCommand { .clear }
 }
 
-struct SetToolbarIntent: AnnotateCommandIntent {
+struct SetToolbarIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Set Toolbar"
     static let description = IntentDescription(
         "Shows or hides the overlay toolbar. Doesn't open the overlay.")
@@ -164,7 +170,7 @@ struct SetToolbarIntent: AnnotateCommandIntent {
     }
 }
 
-struct SetFadeModeIntent: AnnotateCommandIntent {
+struct SetFadeModeIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Set Fade Mode"
     static let description = IntentDescription(
         "Turns Fade mode on or off. With it off, annotations persist until cleared.")
@@ -185,7 +191,7 @@ struct SetFadeModeIntent: AnnotateCommandIntent {
     }
 }
 
-struct SetBoardIntent: AnnotateCommandIntent {
+struct SetBoardIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Set Board"
     static let description = IntentDescription(
         "Shows or hides the whiteboard (the blackboard in Dark Mode) behind annotations.")
@@ -312,7 +318,7 @@ enum CaptureIntentFile {
     }
 }
 
-struct CaptureScreenIntent: AnnotateCaptureIntent {
+struct CaptureScreenIntent: AppIntent, AnnotateCaptureIntent {
     static let title: LocalizedStringResource = "Capture Screen"
     static let description = IntentDescription(
         "Captures the display with its annotations as a PNG and passes it on. Also saves it, copies it, or both, as After Capture says in Annotate's Settings.")
@@ -325,7 +331,7 @@ struct CaptureScreenIntent: AnnotateCaptureIntent {
     }
 }
 
-struct CaptureAreaIntent: AnnotateCaptureIntent {
+struct CaptureAreaIntent: AppIntent, AnnotateCaptureIntent {
     static let title: LocalizedStringResource = "Capture Area"
     static let description = IntentDescription(
         "Opens the overlay so you can drag out part of the display, then captures it with its annotations as a PNG and passes it on. Also saves it, copies it, or both, as After Capture says in Annotate's Settings. Fails if the pick is cancelled.")
