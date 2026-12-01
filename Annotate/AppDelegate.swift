@@ -43,6 +43,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     /// Links that arrive before launch finishes, run once it does.
     var pendingCommandURLs: [URL] = []
     private(set) var hasFinishedLaunching = false
+    /// Whether Shortcuts actions run right away rather than wait in `AppDelegate.launched()`.
+    /// Set a run-loop pass after launch finishes, after the Always-On restore and the links
+    /// launch queued, so an action that launched the app runs where a link would.
+    private(set) var isReadyForActions = false
     /// Created as launch starts, before launch or any link can activate the app.
     var linkFocusHandoff: LinkFocusHandoff?
 
@@ -218,6 +222,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         }
         hasFinishedLaunching = true
         runPendingCommandURLs()
+        DispatchQueue.main.async {
+            self.isReadyForActions = true
+            // A test's delegate can finish launching after the next test has made its own.
+            if AppDelegate.shared === self {
+                AppDelegate.resumeLaunchWaiters(with: self)
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
