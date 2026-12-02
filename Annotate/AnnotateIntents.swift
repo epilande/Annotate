@@ -21,10 +21,10 @@ protocol AnnotateCommandIntent: AppIntent {
 extension AnnotateCommandIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let appDelegate = AppDelegate.shared else {
-            throw AnnotateIntentError.appNotReady
-        }
-        try command.run(on: appDelegate)
+        // A bad parameter fails right away, without waiting for launch.
+        let command = try self.command
+        let appDelegate = try await AppDelegate.launched()
+        command.run(on: appDelegate)
         return .result()
     }
 }
@@ -261,9 +261,7 @@ extension AnnotateCaptureIntent {
     /// Captures in the running app and returns the PNG as a file.
     @MainActor
     func captureFile(temporaryDirectory: URL = FileManager.default.temporaryDirectory) async throws -> IntentFile {
-        guard let appDelegate = AppDelegate.shared else {
-            throw AnnotateIntentError.appNotReady
-        }
+        let appDelegate = try await AppDelegate.launched()
         let image: CapturedImage
         do {
             image = try await appDelegate.captureForShortcuts(scope)

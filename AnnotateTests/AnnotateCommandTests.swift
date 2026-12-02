@@ -2076,16 +2076,132 @@ final class AnnotateCommandTests: XCTestCase {
         XCTAssertEqual(overlay.overlayView.currentTool, .highlighter)
     }
 
-    func testIntentFailsBeforeTheAppHasLaunched() async {
-        AppDelegate.shared = nil
-        defer { AppDelegate.shared = appDelegate }
+    // MARK: - Intents that launch the app
+
+    /// Swaps the launched app for one whose launch hasn't finished, as when a Shortcuts action
+    /// launches Annotate and arrives before `applicationDidFinishLaunching`.
+    private func startColdLaunch() {
+        appDelegate.overlayWindows.values.forEach { $0.stopFadeLoop() }
+        appDelegate.tearDownAfterLaunch()
+        appDelegate = AppDelegate(userDefaults: testDefaults)
+        overlay = nil
+        XCTAssertNil(AppDelegate.shared)
+    }
+
+    /// Finishes the launch `startColdLaunch()` began.
+    private func finishColdLaunch() {
+        appDelegate.applicationDidFinishLaunching(
+            Notification(name: NSApplication.didFinishLaunchingNotification))
+        overlay = appDelegate.overlayWindows[screen]
+        appDelegate.pointerLocationOverride = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
+    }
+
+    /// Starts `perform` as Shortcuts does, and returns once it waits for launch.
+    private func startWaitingForLaunch<Value>(
+        _ perform: @escaping @MainActor () async throws -> Value
+    ) async -> Task<Value, Error> {
+        let task = Task { @MainActor in try await perform() }
+        let deadline = CACurrentMediaTime() + 3
+        while !AppDelegate.hasLaunchWaiters, CACurrentMediaTime() < deadline {
+            await Task.yield()
+        }
+        XCTAssertTrue(AppDelegate.hasLaunchWaiters, "The action waits for launch")
+        return task
+    }
+
+    /// Shortens how long actions wait for launch, for this test only.
+    private func limitLaunchWait(to limit: Duration) {
+        let original = AppDelegate.launchWaitLimit
+        AppDelegate.launchWaitLimit = limit
+        addTeardownBlock { @MainActor in AppDelegate.launchWaitLimit = original }
+    }
+
+    func testSetColorIntentThatLaunchedTheAppWaitsForLaunch() async throws {
+        startColdLaunch()
+        var finished = false
+        let task = await startWaitingForLaunch {
+            let result = try await SetColorIntent(slot: PaletteColor.green.slot).perform()
+            finished = true
+            return result
+        }
+        await Task.yield()
+        XCTAssertFalse(finished, "The action runs only once launch finishes")
+
+        finishColdLaunch()
+        _ = try await task.value
+
+        XCTAssertTrue(appDelegate.currentColor.isClose(to: PaletteColor.green.nsColor))
+        XCTAssertTrue(testDefaults.settings[.selectedColor].isClose(to: PaletteColor.green.nsColor))
+        XCTAssertFalse(AppDelegate.hasLaunchWaiters)
+    }
+
+    func testEveryCommandIntentWaitsForLaunch() async throws {
+        let intents: [any AnnotateCommandIntent] = [
+            ToggleOverlayIntent(), ShowOverlayIntent(), HideOverlayIntent(), SelectToolIntent(tool: .arrow),
+            SetColorIntent(slot: 1), ClearAnnotationsIntent(), SetToolbarIntent(state: .toggle),
+            SetFadeModeIntent(state: .toggle), SetBoardIntent(state: .toggle),
+        ]
+        for intent in intents {
+            startColdLaunch()
+            let task = await startWaitingForLaunch { _ = try await intent.perform() }
+            finishColdLaunch()
+            try await task.value
+            XCTAssertFalse(AppDelegate.hasLaunchWaiters, "\(type(of: intent))")
+        }
+    }
+
+    func testIntentThatLaunchedTheAppRunsAfterTheAlwaysOnRestore() async throws {
+        testDefaults.settings[.alwaysOnMode] = true
+        startColdLaunch()
+        let task = await startWaitingForLaunch { try await HideOverlayIntent().perform() }
+
+        finishColdLaunch()
+        _ = try await task.value
+
+        XCTAssertFalse(appDelegate.alwaysOnMode, "Hide leaves the Always-On mode launch restored")
+        XCTAssertFalse(testDefaults.settings[.alwaysOnMode])
+        XCTAssertTrue(visibleOverlays.isEmpty)
+    }
+
+    func testIntentFailsWhenLaunchNeverFinishes() async {
+        limitLaunchWait(to: .milliseconds(50))
+        startColdLaunch()
 
         do {
             _ = try await ClearAnnotationsIntent().perform()
-            XCTFail("perform() must throw without an AppDelegate")
+            XCTFail("perform() must throw when launch never finishes")
         } catch {
             XCTAssertEqual(error as? AnnotateIntentError, .appNotReady)
         }
+        XCTAssertFalse(AppDelegate.hasLaunchWaiters)
+    }
+
+    func testCancelledIntentStopsWaitingForLaunch() async {
+        startColdLaunch()
+        let task = await startWaitingForLaunch { try await ClearAnnotationsIntent().perform() }
+
+        task.cancel()
+
+        do {
+            _ = try await task.value
+            XCTFail("A cancelled action must throw")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        XCTAssertFalse(AppDelegate.hasLaunchWaiters)
+    }
+
+    func testIntentWithABadSlotFailsWithoutWaitingForLaunch() async {
+        limitLaunchWait(to: .seconds(60))
+        startColdLaunch()
+
+        do {
+            _ = try await SetColorIntent(slot: 0).perform()
+            XCTFail("An unknown slot ran")
+        } catch {
+            XCTAssertEqual(error as? AnnotateIntentError, .unknownColorSlot)
+        }
+        XCTAssertFalse(AppDelegate.hasLaunchWaiters)
     }
 
     // MARK: - Capture intents
@@ -2174,6 +2290,22 @@ final class AnnotateCommandTests: XCTestCase {
         XCTAssertEqual(try contents(of: file), pasteboard.data(forType: .png))
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: intentFiles.path).isEmpty)
         XCTAssertEqual(captureNotifier.notices.count, 1, "The notification goes out as from the menu")
+    }
+
+    func testCaptureIntentThatLaunchedTheAppWaitsForLaunch() async throws {
+        startColdLaunch()
+        let (folder, _) = try useStubCapture()
+        let intentFiles = try makeIntentFileFolder()
+        let task = await startWaitingForLaunch {
+            try await CaptureScreenIntent().captureFile(temporaryDirectory: intentFiles)
+        }
+
+        finishColdLaunch()
+        let file = try await task.value
+
+        let saved = try XCTUnwrap(try FileManager.default.contentsOfDirectory(atPath: folder.path).first)
+        XCTAssertEqual(file.fileURL?.standardizedFileURL, folder.appendingPathComponent(saved).standardizedFileURL)
+        XCTAssertFalse(AppDelegate.hasLaunchWaiters)
     }
 
     func testCaptureScreenIntentWithCopyToClipboardReturnsATemporaryFile() async throws {
