@@ -57,9 +57,18 @@ enum AnnotateCommand: Hashable, Sendable {
         }
     }
 
+    /// Extra tool names `init?(path:)` accepts, keyed in lowercase. The Oval tools are
+    /// `circle` and `filledCircle` in settings and in `path`, but users see "Oval", so links
+    /// take both names. `path` always writes the raw value.
+    private static let toolLinkAliases: [String: ToolType] = [
+        "oval": .circle,
+        "filledoval": .filledCircle,
+    ]
+
     /// Parses `path`'s form. The leading slash is optional, a trailing slash is ignored, and
     /// matching ignores case. Returns nil for an unknown command, a missing or unknown value,
-    /// a value on a command that takes none, or extra components.
+    /// a value on a command that takes none, or extra components. Tool values also take the
+    /// names in `toolLinkAliases`.
     init?(path: String) {
         var trimmed = Substring(path.lowercased())
         if trimmed.hasPrefix("/") { trimmed = trimmed.dropFirst() }
@@ -74,6 +83,10 @@ enum AnnotateCommand: Hashable, Sendable {
         case ("hide", nil): self = .hide
         case ("clear", nil): self = .clear
         case ("tool", let value?):
+            if let tool = Self.toolLinkAliases[value] {
+                self = .tool(tool)
+                return
+            }
             // The path is lowercased, and some tool names, like filledRectangle, are not.
             guard let tool = ToolType.allCases.first(where: { $0.rawValue.lowercased() == value }) else { return nil }
             self = .tool(tool)
