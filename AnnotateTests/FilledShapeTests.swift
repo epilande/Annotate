@@ -329,7 +329,21 @@ final class FilledShapeTests: XCTestCase {
         XCTAssertEqual(AnnotateCommand(path: "/tool/filledRectangle"), .tool(.filledRectangle))
         XCTAssertEqual(AnnotateCommand(path: "tool/FILLEDCIRCLE"), .tool(.filledCircle))
         XCTAssertEqual(AnnotateCommand(path: "/tool/circle"), .tool(.circle), "Oval keeps its link name")
-        XCTAssertNil(AnnotateCommand(path: "/tool/oval"), "The display name is not a link name")
+    }
+
+    func testLinksTakeTheOvalNamesAsAliases() {
+        XCTAssertEqual(AnnotateCommand(path: "/tool/oval"), .tool(.circle))
+        XCTAssertEqual(AnnotateCommand(path: "tool/oval"), .tool(.circle))
+        XCTAssertEqual(AnnotateCommand(path: "tool/FILLEDOVAL"), .tool(.filledCircle))
+        XCTAssertEqual(AnnotateCommand(path: "/tool/filledOval/"), .tool(.filledCircle))
+        XCTAssertEqual(AnnotateCommand(path: "tool/oval")?.path, "/tool/circle", "The stored name stays canonical")
+        XCTAssertEqual(AnnotateCommand(path: "tool/FILLEDOVAL")?.path, "/tool/filledCircle")
+        XCTAssertNil(AnnotateCommand(path: "/tool/ellipse"))
+        XCTAssertNil(AnnotateCommand(path: "/tool/filled-oval"))
+        XCTAssertNil(AnnotateCommand(path: "/oval"), "An alias is only a tool value")
+        XCTAssertNil(ToolType(rawValue: "oval"), "Settings never store the alias")
+
+        XCTAssertEqual(AnnotateCommand(url: URL(string: "annotate://tool/oval")!, scheme: "annotate"), .tool(.circle))
     }
 
     // MARK: - Capture record
