@@ -57,9 +57,13 @@ final class AppDelegateTests: XCTestCase, Sendable {
         let menu = try XCTUnwrap(appDelegate.statusItem.menu)
         let board = BoardManager.shared.displayName
 
+        // Debug builds, which tests always are, start with the dev build header (#130).
+        let header = BuildIdentity.statusMenuHeader(for: BuildIdentity.current)
+        XCTAssertFalse(header.isEmpty)
+
         XCTAssertEqual(
             menu.items.map { $0.isSeparatorItem ? "---" : $0.title },
-            [
+            header.map { $0.isSeparatorItem ? "---" : $0.title } + [
                 "Show Overlay",
                 "---",
                 "Color…", "Line Width…", "Tool: Pen",
@@ -80,6 +84,19 @@ final class AppDelegateTests: XCTestCase, Sendable {
                 "Arrow", "Line", "Pen", "Highlighter", "Rectangle", "Oval", "Filled Rectangle",
                 "Filled Oval", "Redact", "Counter", "Text", "Select", "Eraser",
             ])
+    }
+
+    // MARK: - Build identity (#130)
+
+    func testTheStatusItemNamesTheDevBuild() throws {
+        let identity = try XCTUnwrap(BuildIdentity.current, "Tests run Debug builds")
+        let header = try XCTUnwrap(appDelegate.statusItem.menu?.items.first)
+
+        XCTAssertEqual(header.identifier, .buildIdentityHeader)
+        XCTAssertEqual(header.title, identity.title)
+        XCTAssertFalse(header.isEnabled)
+        XCTAssertEqual(appDelegate.statusItem.button?.toolTip, identity.title)
+        XCTAssertEqual(appDelegate.statusItem.button?.image?.accessibilityDescription, "Annotate")
     }
 
     // MARK: - Status menu helpers
