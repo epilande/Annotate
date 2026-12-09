@@ -84,5 +84,5 @@ When a change affects what the overlay, toolbar, quick pickers, or cursor effect
 
    The terminal needs Screen Recording permission. Cursor effects stay visible during `screencapture -i` and follow its crosshair, so to capture them, place the cursor and use `-R` with `-T`. They hide only during the system Shift+Command+4 or 5 selection (#111).
 
-4. Quit the base build. In your branch checkout, run the step 2 commands and capture again with the same state and region, saving `after.png`. Run one Debug build at a time: they share preferences and global shortcuts, so with two open you can capture the wrong one.
+4. Quit the base build. In your branch checkout, run the step 2 commands and capture again with the same state and region, saving `after.png`. Run one Debug build at a time: they share preferences and global shortcuts, so with two open you can capture the wrong one. A Debug build built with Xcode shows an orange dot on its menu bar icon and names its branch and commit at the top of its menu, stamped by `scripts/stamp_build_info.sh` (Release builds skip it).
 5. Add both images to the PR, labeled with the commit each came from.
