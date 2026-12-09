@@ -17,6 +17,15 @@ targets:
     dependencies:
       - package: KeyboardShortcuts
       - package: Sparkle
+    # Debug builds name their branch, commit, and build date (#130). The built Info.plist is an
+    # input so the script runs after Info.plist processing, and it runs on every build so a new
+    # commit with no source changes still updates it. It skips Release.
+    postBuildScripts:
+      - name: Stamp Build Info
+        script: /bin/sh "${SRCROOT}/scripts/stamp_build_info.sh"
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.epilande.Annotate
