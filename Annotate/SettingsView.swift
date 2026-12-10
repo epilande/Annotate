@@ -81,6 +81,31 @@ final class SettingsNavigation {
     var requestsScreenRecording = false
 }
 
+/// Debug builds name their branch, commit, and build date at the bottom of the sidebar, where
+/// the lines can wrap without pushing the header under the traffic lights (#130). Release
+/// builds have no identity and leave the sidebar as it was.
+private struct BuildIdentityFooter: ViewModifier {
+    let identity: BuildIdentity?
+
+    func body(content: Content) -> some View {
+        if let identity {
+            content.safeAreaInset(edge: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(identity.lines, id: \.self) { Text($0) }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Main settings window: a `NavigationSplitView` sidebar of the six panes
 /// with a grouped `Form` detail, mirroring the System Settings layout.
 struct SettingsView: View {
@@ -109,6 +134,7 @@ struct SettingsView: View {
             }
             .settingsScrollEdgeEffect()
             .navigationSplitViewColumnWidth(min: 220, ideal: 240)
+            .modifier(BuildIdentityFooter(identity: BuildIdentity.current))
             .safeAreaInset(edge: .top) {
                 HStack(spacing: 10) {
                     Image(nsImage: NSApp.applicationIconImage)

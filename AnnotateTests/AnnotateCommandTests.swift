@@ -1256,6 +1256,7 @@ final class AnnotateCommandTests: XCTestCase {
         _ confirmation: CaptureConfirmation?, in color: NSColor, file: StaticString = #filePath, line: UInt = #line
     ) {
         let expected = AppDelegate.statusIcon(color: color, showing: confirmation)
+            .map { BuildIdentity.statusIcon($0, badgedFor: BuildIdentity.current) }
         XCTAssertNotNil(expected, file: file, line: line)
         XCTAssertEqual(
             statusIcon?.tiffRepresentation,

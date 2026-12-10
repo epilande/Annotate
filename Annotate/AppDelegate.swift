@@ -283,6 +283,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             let menu = NSMenu()
             menu.delegate = self
 
+            BuildIdentity.statusMenuHeader(for: BuildIdentity.current).forEach(menu.addItem)
             menu.addItem(makeStatusMenuItem("Show Overlay", #selector(toggleOverlay), .overlay))
 
             menu.addItem(NSMenuItem.separator())
@@ -1091,13 +1092,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     /// Draws the status item from the current state: the pencil, or a capture's confirmation
-    /// icon while it is up.
+    /// icon while it is up. Debug builds add the dev badge and name the build in the tooltip.
     func renderStatusIcon() {
         guard let button = statusItem?.button else { return }
         let confirmation = captureConfirmation.isShowing ? shownCaptureConfirmation : nil
         // Without the symbol, the icon already showing beats an empty status item.
         guard let image = Self.statusIcon(color: statusIconColor, showing: confirmation) else { return }
-        button.image = image
+        button.image = BuildIdentity.statusIcon(image, badgedFor: BuildIdentity.current)
+        button.toolTip = BuildIdentity.current?.title
     }
 
     /// The status item's icon: the pencil in a `color` ring, or `confirmation`'s glyph in a
