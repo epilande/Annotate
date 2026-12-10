@@ -108,15 +108,24 @@ extension BuildIdentity {
     /// `icon` itself, so Release keeps today's icon.
     static func statusIcon(_ icon: NSImage, badgedFor identity: BuildIdentity?) -> NSImage {
         guard identity != nil else { return icon }
-        let badged = NSImage(size: icon.size)
-        badged.lockFocus()
-        icon.draw(in: NSRect(origin: .zero, size: icon.size), from: .zero, operation: .sourceOver, fraction: 1)
-        NSGraphicsContext.current?.compositingOperation = .clear
-        NSBezierPath(ovalIn: badgeRect.insetBy(dx: -badgeGap, dy: -badgeGap)).fill()
-        NSGraphicsContext.current?.compositingOperation = .sourceOver
-        badgeColor.setFill()
-        NSBezierPath(ovalIn: badgeRect).fill()
-        badged.unlockFocus()
+        let size = icon.size
+        // Drawn on demand, like `CaptureConfirmation.statusIcon(ringColor:)`, so the badge stays
+        // sharp at any backing scale and the orange follows the menu bar's appearance.
+        let badged = NSImage(size: size, flipped: false) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            // The clear gap erases only the icon, inside a layer of its own.
+            context.saveGState()
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            icon.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1)
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(ovalIn: badgeRect.insetBy(dx: -badgeGap, dy: -badgeGap)).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            badgeColor.setFill()
+            NSBezierPath(ovalIn: badgeRect).fill()
+            context.endTransparencyLayer()
+            context.restoreGState()
+            return true
+        }
         badged.isTemplate = false
         // VoiceOver keeps the icon's own description; the status item's tooltip names the build.
         badged.accessibilityDescription = icon.accessibilityDescription
