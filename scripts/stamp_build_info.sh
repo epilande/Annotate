@@ -3,14 +3,15 @@
 # Debug build can say which checkout it came from (#130). Runs as an Xcode build phase
 # (project.yml) after Info.plist processing, on the built copy, never on Annotate/Info.plist.
 #
-# Release builds are left alone so their Info.plist stays exactly as before. Fails soft:
-# without git, or outside a repository, it removes any stale keys and the app shows
-# "Dev build" without the details. Never fails the build.
+# Every other configuration, Release included, is left alone so its Info.plist stays exactly
+# as before. Fails soft: without git, or outside a repository, it removes any stale keys and
+# the app shows "Dev build" without the details. Never fails the build.
 
 plist="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
 buddy=/usr/libexec/PlistBuddy
 
-if [ "${CONFIGURATION}" = "Release" ]; then
+# Only Debug, matching the #if DEBUG that reads these keys (BuildIdentity.current).
+if [ "${CONFIGURATION}" != "Debug" ]; then
 	exit 0
 fi
 if [ ! -f "$plist" ]; then
