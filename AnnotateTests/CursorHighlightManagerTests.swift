@@ -448,10 +448,101 @@ final class CursorHighlightManagerTests: XCTestCase {
         XCTAssertTrue(manager.clearStalePress(pressedButtons: 0, at: 11 + grace * 1.5))
         XCTAssertFalse(manager.isMouseDown)
         XCTAssertNotNil(manager.releaseAnimation, "Recovery ends the press the way a mouse-up does")
+        XCTAssertTrue(
+            manager.needsCursorWindow(onScreenFrame: screenFrame),
+            "The ripple keeps the window in until it ends"
+        )
+
+        wait(for: manager.releaseDuration + 0.05)
         XCTAssertFalse(
-            manager.needsCursorWindow(onScreenFrame: otherScreenFrame),
+            manager.needsCursorWindow(onScreenFrame: screenFrame),
             "A dropped mouse-up must not leave the screen-sized window up"
         )
+    }
+
+    func testClearStalePressReadsNoButtonStateWithoutAPress() {
+        var reads = 0
+        manager.pressedMouseButtons = {
+            reads += 1
+            return 0
+        }
+
+        XCTAssertFalse(manager.clearStalePress())
+        XCTAssertEqual(reads, 0, "Every frame of every visible window calls it; idle frames skip the read")
+
+        manager.clickEffectsEnabled = true
+        manager.isMouseDown = true
+        manager.clearStalePress()
+        XCTAssertEqual(reads, 1)
+    }
+
+    // MARK: - Click effects turning off mid-press
+
+    /// Presses and starts a ripple, as a click in progress leaves them.
+    private func pressWithRipple() {
+        manager.clickEffectsEnabled = true
+        manager.cursorPosition = NSPoint(x: 100, y: 100)
+        manager.isMouseDown = true
+        manager.startReleaseAnimation()
+        XCTAssertNotNil(manager.releaseAnimation)
+    }
+
+    private func assertPressAndRippleEnded(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(manager.isMouseDown, "No frame would run recovery for the press", file: file, line: line)
+        XCTAssertNil(manager.releaseAnimation, "Nothing draws the ripple anymore", file: file, line: line)
+    }
+
+    func testExcludedAppActivatingEndsTheTrackedPress() {
+        pressWithRipple()
+
+        manager.isExcludedAppActive = true
+
+        assertPressAndRippleEnded()
+    }
+
+    func testOverlayGateTurningOnWithoutAnOverlayEndsTheTrackedPress() {
+        pressWithRipple()
+
+        manager.spotlightRequiresOverlay = true
+
+        assertPressAndRippleEnded()
+    }
+
+    func testScreenshotSelectionEndsTheTrackedPress() {
+        pressWithRipple()
+        manager.screenshotSelectionDetector = { true }
+        manager.mouseEventReceived(at: 10)
+
+        manager.refreshCursorPosition(at: 10.5, location: NSPoint(x: 300, y: 200))
+
+        XCTAssertTrue(manager.isScreenshotSelectionActive)
+        assertPressAndRippleEnded()
+    }
+
+    func testClosingTheLastOverlayUnderTheGateEndsTheTrackedPress() throws {
+        let appDelegate = MockAppDelegate()
+        let screen = try XCTUnwrap(NSScreen.main)
+        let overlayWindow = OverlayWindow(
+            contentRect: screen.frame,
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        appDelegate.overlayWindows[screen] = overlayWindow
+        AppDelegate.shared = appDelegate
+        defer { overlayWindow.close() }
+        overlayWindow.orderFront(nil)
+        try XCTSkipUnless(overlayWindow.isVisible, "Overlay window is not visible in this test environment")
+
+        withExtendedLifetime(appDelegate) {
+            manager.spotlightRequiresOverlay = true
+            pressWithRipple()
+
+            overlayWindow.orderOut(nil)
+            manager.overlayVisibilityChanged()
+
+            assertPressAndRippleEnded()
+        }
     }
 
     func testClearStalePressRestartsTheGraceWhenTheButtonIsDownAgain() {

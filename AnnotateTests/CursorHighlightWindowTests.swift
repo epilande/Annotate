@@ -111,6 +111,7 @@ final class CursorHighlightWindowTests: XCTestCase {
     }
 
     func testUpdateVisibilityHidesSpotlightAndDimmingImmediatelyWhileAClickKeepsWindowIn() throws {
+        try skipUnlessWindowsCanOrderIn()
         let (manager, window) = makeWindow()
         manager.clickEffectsEnabled = true
         manager.cursorHighlightEnabled = false
@@ -226,11 +227,12 @@ final class CursorHighlightWindowTests: XCTestCase {
         let (manager, window) = makeWindow()
         manager.clickEffectsEnabled = true
         manager.cursorHighlightEnabled = true
+        manager.pressedMouseButtons = { 0 }
         window.updateVisibility()
         XCTAssertTrue(window.isVisible)
 
-        // The mouse-down handler paints the ring right away. No button is really held, so
-        // the release reads as dropped.
+        // The mouse-down handler paints the ring right away. No button is held, so the
+        // release reads as dropped.
         press(manager)
         window.highlightView.updateHoldRingPosition()
         window.startEffects()
@@ -254,6 +256,8 @@ final class CursorHighlightWindowTests: XCTestCase {
         let first = addWindow(frame: left)
         let second = addWindow(frame: right)
         manager.clickEffectsEnabled = true
+        // The button stays held, so stale-press recovery can't end the press mid-test.
+        manager.pressedMouseButtons = { 1 }
 
         // Press on the first display, then drag onto the second, as the mouse monitors do.
         manager.cursorPosition = NSPoint(x: left.midX, y: left.midY)
@@ -271,6 +275,75 @@ final class CursorHighlightWindowTests: XCTestCase {
             first.isVisible,
             "With nothing to draw, the first display's window leaves while the second still draws"
         )
+        XCTAssertTrue(manager.isMouseDown, "The first display's window left before the release")
         XCTAssertTrue(second.isVisible)
+    }
+
+    func testPressMovedWithoutAMouseEventIsHandedToTheDestinationDisplay() throws {
+        try skipUnlessWindowsCanOrderIn()
+        let manager = makeManager()
+        let screen = try XCTUnwrap(NSScreen.main).frame
+        let (left, right) = screen.divided(atDistance: screen.width / 2, from: .minXEdge)
+        let first = addWindow(frame: left)
+        let second = addWindow(frame: right)
+        manager.clickEffectsEnabled = true
+        manager.pressedMouseButtons = { 1 }
+        // The app delegate answers by starting effects on the display under the pointer.
+        var handOffs = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .cursorHighlightNeedsUpdate, object: nil, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated {
+                handOffs += 1
+                second.startEffects()
+            }
+        }
+        addTeardownBlock { NotificationCenter.default.removeObserver(observer) }
+
+        manager.cursorPosition = NSPoint(x: left.midX, y: left.midY)
+        manager.isMouseDown = true
+        first.startEffects()
+        XCTAssertTrue(first.isVisible)
+
+        // A pointer warp: the next frame reads the pointer on the second display, with no
+        // mouse event to order its window in.
+        manager.cursorPosition = NSPoint(x: right.midX, y: right.midY)
+        waitUntil { !first.isVisible }
+
+        XCTAssertFalse(first.isVisible)
+        XCTAssertGreaterThan(handOffs, 0, "The first window hands the press off as it leaves")
+        XCTAssertTrue(second.isVisible, "The second display's window takes over the ring")
+        XCTAssertNotNil(second.animationDisplayLink, "A frame keeps running stale-press recovery")
+    }
+
+    func testReleaseRingDrawsOnlyWhileClickEffectsAreOnAndOnTheRipplesDisplay() throws {
+        try skipUnlessWindowsCanOrderIn()
+        let (manager, window) = makeWindow()
+        manager.clickEffectsEnabled = true
+        window.orderFront(nil)
+        let screen = try XCTUnwrap(window.screen).frame
+        let releaseRing = try layer(named: "releaseRing", in: window)
+        func ripple(at center: NSPoint) {
+            manager.releaseAnimation = ReleaseAnimation(
+                center: center, startTime: CACurrentMediaTime(), startSize: 10, maxSize: 50, duration: 60
+            )
+            window.highlightView.updateReleaseAnimation()
+        }
+
+        ripple(at: NSPoint(x: screen.minX + 100, y: screen.minY + 100))
+        XCTAssertGreaterThan(releaseRing.opacity, 0)
+
+        ripple(at: NSPoint(x: screen.maxX + 100, y: screen.midY))
+        XCTAssertEqual(releaseRing.opacity, 0, "A ripple on another display isn't drawn here")
+
+        ripple(at: NSPoint(x: screen.minX + 100, y: screen.minY + 100))
+        manager.clickEffectsEnabled = false
+        XCTAssertNil(manager.releaseAnimation, "Turning click effects off ends the ripple")
+        ripple(at: NSPoint(x: screen.minX + 100, y: screen.minY + 100))
+        XCTAssertEqual(
+            releaseRing.opacity,
+            0,
+            "Cleared before a window goes out, so ordering it back in shows no stale ring"
+        )
     }
 }
