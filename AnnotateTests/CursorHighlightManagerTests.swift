@@ -302,6 +302,124 @@ final class CursorHighlightManagerTests: XCTestCase {
         }
     }
 
+    // MARK: - needsCursorWindow Tests (#168)
+
+    private let screenFrame = NSRect(x: 0, y: 0, width: 800, height: 600)
+    private let otherScreenFrame = NSRect(x: 800, y: 0, width: 800, height: 600)
+
+    func testCursorWindowStaysOutWhileClickEffectsAreIdle() {
+        manager.clickEffectsEnabled = true
+
+        XCTAssertFalse(
+            manager.needsCursorWindow(onScreenFrame: screenFrame),
+            "Click effects draw nothing between clicks, so the screen-sized window must stay out"
+        )
+    }
+
+    func testCursorWindowNeededWhileMouseIsDownOnItsScreenOnly() {
+        manager.clickEffectsEnabled = true
+        manager.cursorPosition = NSPoint(x: 100, y: 100)
+        manager.isMouseDown = true
+
+        XCTAssertTrue(manager.needsCursorWindow(onScreenFrame: screenFrame))
+        XCTAssertFalse(
+            manager.needsCursorWindow(onScreenFrame: otherScreenFrame),
+            "Only the display under the press draws the hold ring"
+        )
+    }
+
+    func testCursorWindowNeededDuringReleaseAnimationOnItsScreenOnly() {
+        manager.clickEffectsEnabled = true
+        manager.releaseAnimation = ReleaseAnimation(
+            center: NSPoint(x: 100, y: 100),
+            startTime: CACurrentMediaTime(),
+            startSize: 10,
+            maxSize: 50,
+            duration: 60
+        )
+
+        XCTAssertTrue(manager.needsCursorWindow(onScreenFrame: screenFrame))
+        XCTAssertFalse(manager.needsCursorWindow(onScreenFrame: otherScreenFrame))
+    }
+
+    func testCursorWindowNotNeededOnceReleaseAnimationExpires() {
+        manager.clickEffectsEnabled = true
+        manager.releaseAnimation = ReleaseAnimation(
+            center: NSPoint(x: 100, y: 100),
+            startTime: CACurrentMediaTime() - 10,
+            startSize: 10,
+            maxSize: 50,
+            duration: 0.2
+        )
+
+        XCTAssertFalse(manager.needsCursorWindow(onScreenFrame: screenFrame))
+    }
+
+    func testCursorWindowNotNeededForAClickWhenClickEffectsAreOff() {
+        manager.clickEffectsEnabled = false
+        manager.cursorPosition = NSPoint(x: 100, y: 100)
+        manager.isMouseDown = true
+
+        XCTAssertFalse(manager.needsCursorWindow(onScreenFrame: screenFrame))
+    }
+
+    func testCursorWindowNotNeededForAClickWhenTheOverlayGateBlocksIt() {
+        manager.clickEffectsEnabled = true
+        manager.spotlightRequiresOverlay = true
+        manager.cursorPosition = NSPoint(x: 100, y: 100)
+        manager.isMouseDown = true
+
+        XCTAssertFalse(manager.needsCursorWindow(onScreenFrame: screenFrame))
+    }
+
+    func testCursorWindowNeededOnEveryScreenWhileSpotlightIsAvailable() {
+        manager.cursorHighlightEnabled = true
+        manager.cursorPosition = NSPoint(x: 100, y: 100)
+
+        XCTAssertTrue(manager.needsCursorWindow(onScreenFrame: screenFrame))
+        XCTAssertTrue(
+            manager.needsCursorWindow(onScreenFrame: otherScreenFrame),
+            "The spotlight follows the cursor across displays, so every window stays in"
+        )
+    }
+
+    func testCursorWindowStaysInWithClickEffectsWhileAnnotating() throws {
+        let appDelegate = MockAppDelegate()
+        let screen = try XCTUnwrap(NSScreen.main)
+        let overlayWindow = OverlayWindow(
+            contentRect: screen.frame,
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        appDelegate.overlayWindows[screen] = overlayWindow
+        AppDelegate.shared = appDelegate
+        defer { overlayWindow.close() }
+
+        overlayWindow.orderFront(nil)
+        try XCTSkipUnless(overlayWindow.isVisible, "Overlay window is not visible in this test environment")
+
+        withExtendedLifetime(appDelegate) {
+            manager.clickEffectsEnabled = true
+            XCTAssertTrue(
+                manager.needsCursorWindow(onScreenFrame: screenFrame),
+                "Ordering the window out under the pointer would reset the tool's cursor to the arrow"
+            )
+
+            // Always-On: the overlay is visible but click-through, so the user isn't annotating.
+            overlayWindow.ignoresMouseEvents = true
+            XCTAssertFalse(manager.hasInteractiveOverlay())
+            XCTAssertFalse(manager.needsCursorWindow(onScreenFrame: screenFrame))
+
+            manager.clickEffectsEnabled = false
+            overlayWindow.ignoresMouseEvents = false
+            XCTAssertFalse(
+                manager.needsCursorWindow(onScreenFrame: screenFrame),
+                "With no effect on, annotating alone doesn't need the window"
+            )
+        }
+    }
+
     // MARK: - clickEffectsEnabled Tests
 
     func testClickEffectsEnabledDefaultsToFalse() {

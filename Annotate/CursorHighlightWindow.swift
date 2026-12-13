@@ -124,36 +124,65 @@ class CursorHighlightWindow: NSPanel {
 
         if !manager.needsAnimationLoop {
             stopAnimationLoop()
+            // A click effect that just finished leaves nothing to draw, so the window goes,
+            // cleared first so the next click doesn't show a stale ring. Capture Area's picker
+            // keeps it in, as in `updateVisibility()`.
+            if !isNeeded && !manager.isRegionPickerOpenOnAnyScreen {
+                updateLayers()
+                orderOut(nil)
+            }
         }
     }
 
     // MARK: - Visibility
 
-    /// Orders the window in or out based on which effects are enabled, applying
-    /// the current spotlight/dimming/active cursor state immediately rather than waiting for a frame.
+    /// Whether this window has something to draw, or must stay in. See
+    /// `CursorHighlightManager.needsCursorWindow(onScreenFrame:)`. The window's frame is its screen's.
+    var isNeeded: Bool {
+        CursorHighlightManager.shared.needsCursorWindow(onScreenFrame: frame)
+    }
+
+    /// Orders the window in or out based on what the effects need to draw right now, applying
+    /// the current state of every layer immediately rather than waiting for a frame.
     func updateVisibility() {
         let manager = CursorHighlightManager.shared
 
-        // Apply the current show/hide state immediately. CADisplayLink may not
-        // fire until the next click, so toggling spotlight off cannot wait for a frame.
-        highlightView.updateSpotlightPosition()
-        highlightView.updateDimming()
-        highlightView.updateHoldRingPosition()
-        highlightView.updateActiveCursor()
-
-        let isNeeded = manager.isActive || manager.cursorHighlightAvailable
-            || manager.shouldShowActiveCursorOnAnyScreen()
         // AppKit sets the arrow when the pointer leaves one of the app's windows, this
         // click-through one included, and ordering it out from under the pointer counts. While
         // Capture Area's picker is open nothing would put the crosshair back, so a window that
         // is in stays in until the picker closes. One that is out stays out, or closing the
         // picker would order it out again and replace the tool's cursor.
         if isNeeded || (isVisible && manager.isRegionPickerOpenOnAnyScreen) {
+            // Order in before the display link starts, since the link only ticks for a window
+            // on screen. The window was cleared when it went out, so ordering it in first shows
+            // nothing stale, and the layers below land in the same commit.
             orderFront(nil)
+            updateLayers()
             startAnimationLoop()
         } else {
+            updateLayers()
             orderOut(nil)
             stopAnimationLoop()
         }
+    }
+
+    /// Starts drawing an effect that just began, such as a click, ordering the window in first
+    /// if it was out because nothing was drawing.
+    func startEffects() {
+        if isVisible {
+            startAnimationLoop()
+        } else if isNeeded {
+            updateVisibility()
+        }
+    }
+
+    /// Applies the current show/hide state of every effect. CADisplayLink may not fire until
+    /// the next click, so turning an effect off cannot wait for a frame.
+    private func updateLayers() {
+        highlightView.updateSpotlightPosition()
+        highlightView.updateDimming()
+        highlightView.updateHoldRingPosition()
+        highlightView.updateReleaseAnimation()
+        highlightView.updateActiveCursor()
     }
 }

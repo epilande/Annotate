@@ -74,6 +74,7 @@ class CursorHighlightView: NSView {
 
         // Hold ring layer (shown while mouse is down)
         let holdLayer = CAShapeLayer()
+        holdLayer.name = "holdRing"
         holdLayer.lineWidth = strokeWidth
         holdLayer.fillColor = nil
         holdLayer.opacity = 0
@@ -82,6 +83,7 @@ class CursorHighlightView: NSView {
 
         // Release ring layer (expands and fades on mouse up)
         let releaseLayer = CAShapeLayer()
+        releaseLayer.name = "releaseRing"
         releaseLayer.lineWidth = strokeWidth
         releaseLayer.fillColor = nil
         releaseLayer.opacity = 0

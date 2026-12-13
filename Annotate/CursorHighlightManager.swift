@@ -277,6 +277,26 @@ class CursorHighlightManager: @unchecked Sendable {
         releaseAnimation.map { !$0.isExpired } ?? false
     }
 
+    /// Whether a cursor window covering `screenFrame` has to be ordered in. The window is
+    /// screen sized, and payment and Touch ID sheets treat any window over them as covering
+    /// them, even a clear click-through one (#168), so it stays out while nothing draws.
+    ///
+    /// Spotlight, dimming, and the active cursor draw continuously. A click effect draws only
+    /// while the mouse is down and during the release animation, on the display where it
+    /// happens. While the user annotates, the window stays in with click effects on: ordering
+    /// it out from under the pointer makes AppKit set the arrow, which would replace the
+    /// tool's cursor after every stroke.
+    func needsCursorWindow(onScreenFrame screenFrame: NSRect) -> Bool {
+        if cursorHighlightAvailable || shouldShowActiveCursorOnAnyScreen() { return true }
+        guard isActive else { return false }
+        if hasInteractiveOverlay() { return true }
+        if isMouseDown && screenFrame.contains(cursorPosition) { return true }
+        if let animation = releaseAnimation, !animation.isExpired, screenFrame.contains(animation.center) {
+            return true
+        }
+        return false
+    }
+
     /// Whether the animation loop should continue running
     var needsAnimationLoop: Bool {
         shouldShowCursorHighlight || shouldShowDimming || shouldShowRing || hasActiveAnimation
@@ -309,6 +329,12 @@ class CursorHighlightManager: @unchecked Sendable {
 
     func hasAnyActiveOverlay() -> Bool {
         AppDelegate.shared?.overlayWindows.values.contains { $0.isVisible } ?? false
+    }
+
+    /// Whether an overlay the user is annotating on is visible. An Always-On overlay is
+    /// visible too, but it is click-through and the pointer belongs to the apps beneath it.
+    func hasInteractiveOverlay() -> Bool {
+        AppDelegate.shared?.overlayWindows.values.contains { $0.isVisible && !$0.ignoresMouseEvents } ?? false
     }
 
     /// "Only Show While Annotating" applies to the whole cursor-highlight feature.

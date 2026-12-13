@@ -1311,7 +1311,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {
-            window.startAnimationLoop()
+            window.startEffects()
         }
     }
 
@@ -1331,10 +1331,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             if shouldUpdateHoldRing { window.highlightView.updateHoldRingPosition() }
         }
 
+        // A drag can carry the hold ring onto a display whose window is out.
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {
-            window.startAnimationLoop()
+            window.startEffects()
         }
     }
 
@@ -1347,11 +1348,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         manager.mouseDownTime = CACurrentMediaTime()
         manager.cursorPosition = NSEvent.mouseLocation
 
+        // The window is out between clicks, so this orders it in.
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {
             window.highlightView.updateHoldRingPosition()
-            window.startAnimationLoop()
+            window.startEffects()
         }
     }
 
@@ -1372,7 +1374,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {
-            window.startAnimationLoop()
+            window.startEffects()
         }
     }
 
