@@ -349,7 +349,7 @@ The Eraser tool allows you to remove specific annotations by dragging over them:
 
 ### Drawing Modes
 
-Toggle between modes with <kbd>Space</kbd> by default, or rebind **Toggle Fade Mode** in Settings → Shortcuts. The menu bar's **Fade Mode** item is checked while fade mode is on and toggles it while the overlay is open.
+Toggle between modes with <kbd>Space</kbd> by default, or rebind **Toggle Fade Mode** in Settings → Shortcuts. You can also turn **Fade Mode** on or off in Settings → General without opening the overlay. The menu bar's **Fade Mode** item is checked while fade mode is on and toggles it while the overlay is open.
 
 #### Fade Mode
 
