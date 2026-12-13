@@ -50,6 +50,16 @@ struct AboutView: View {
                     Text("Version \(appVersion) (\(buildNumber))")
                         .font(.body)
                         .foregroundColor(.secondary)
+
+                    // Debug builds name their branch, commit, and build date (#130).
+                    if let identity = BuildIdentity.current {
+                        ForEach(identity.lines, id: \.self) { line in
+                            Text(line)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
                 }
             }
             
