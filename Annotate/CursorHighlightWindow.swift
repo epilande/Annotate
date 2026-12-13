@@ -87,6 +87,7 @@ class CursorHighlightWindow: NSPanel {
     @objc private func updateAnimation(_: CADisplayLink) {
         let manager = CursorHighlightManager.shared
         manager.refreshCursorPosition()
+        manager.clearStalePress()
 
         // Only call update functions for active features (or when transitioning to inactive to hide)
         let showingSpotlight = manager.shouldShowCursorHighlight

@@ -453,6 +453,16 @@ class CursorHighlightManager: @unchecked Sendable {
         isScreenshotSelectionActive = screenshotSelectionDetector()
     }
 
+    // MARK: - Stale Press
+
+    /// Ends a press whose mouse-up never reached the monitors, which macOS can drop (a
+    /// synthesized one, for example). Without this the hold ring, and the screen-sized window
+    /// drawing it, would stay up until the next click. Called each animation frame.
+    func clearStalePress(pressedButtons: Int = NSEvent.pressedMouseButtons) {
+        guard isMouseDown, pressedButtons == 0 else { return }
+        isMouseDown = false
+    }
+
     // MARK: - Release Animation
 
     func startReleaseAnimation() {

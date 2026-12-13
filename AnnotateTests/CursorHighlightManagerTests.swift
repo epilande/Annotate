@@ -420,6 +420,22 @@ final class CursorHighlightManagerTests: XCTestCase {
         }
     }
 
+    func testClearStalePressEndsAPressWhoseMouseUpWasDropped() {
+        manager.clickEffectsEnabled = true
+        manager.cursorPosition = NSPoint(x: 100, y: 100)
+        manager.isMouseDown = true
+
+        manager.clearStalePress(pressedButtons: 1)
+        XCTAssertTrue(manager.isMouseDown, "A button still held keeps the press")
+
+        manager.clearStalePress(pressedButtons: 0)
+        XCTAssertFalse(manager.isMouseDown)
+        XCTAssertFalse(
+            manager.needsCursorWindow(onScreenFrame: screenFrame),
+            "A dropped mouse-up must not leave the screen-sized window up"
+        )
+    }
+
     // MARK: - clickEffectsEnabled Tests
 
     func testClickEffectsEnabledDefaultsToFalse() {
