@@ -8,7 +8,6 @@
 # the app shows "Dev build" without the details. Never fails the build.
 
 plist="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
-buddy=/usr/libexec/PlistBuddy
 
 # Only Debug, matching the #if DEBUG that reads these keys (BuildIdentity.current).
 if [ "${CONFIGURATION}" != "Debug" ]; then
@@ -21,11 +20,13 @@ fi
 
 # Incremental builds reuse the stamped plist, so clear the old values before writing.
 for key in AnnotateGitBranch AnnotateGitCommit AnnotateBuildDate; do
-	"$buddy" -c "Delete :$key" "$plist" >/dev/null 2>&1
+	plutil -remove "$key" "$plist" >/dev/null 2>&1
 done
 
+# plutil takes the value as its own argument, so quotes, apostrophes, and spaces in a branch
+# name are written as is.
 set_key() {
-	"$buddy" -c "Add :$1 string $2" "$plist" >/dev/null 2>&1 ||
+	plutil -replace "$1" -string "$2" "$plist" >/dev/null 2>&1 ||
 		echo "warning: stamp_build_info: could not write $1"
 }
 
@@ -43,9 +44,10 @@ if [ -z "$commit" ]; then
 fi
 set_key AnnotateGitCommit "$commit"
 
-# A detached HEAD (CI checkouts, a checked-out tag or PR head) has no branch name.
-branch=$(git -C "${SRCROOT}" rev-parse --abbrev-ref HEAD 2>/dev/null)
-if [ -n "$branch" ] && [ "$branch" != "HEAD" ]; then
+# Empty on a detached HEAD (CI checkouts, a checked-out tag or PR head). Unlike
+# `rev-parse --abbrev-ref`, it never prefixes "heads/" when a tag has the branch's name.
+branch=$(git -C "${SRCROOT}" branch --show-current 2>/dev/null)
+if [ -n "$branch" ]; then
 	set_key AnnotateGitBranch "$branch"
 fi
 
