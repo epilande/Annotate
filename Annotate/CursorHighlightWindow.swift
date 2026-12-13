@@ -135,6 +135,12 @@ class CursorHighlightWindow: NSPanel {
             stopAnimationLoop()
             updateLayers()
             orderOut(nil)
+            // The press moved to another display with no mouse event to order that display's
+            // window in, such as a pointer warp. Hand it off, so the ring follows and an
+            // animation frame keeps running stale-press recovery.
+            if manager.isMouseDown {
+                NotificationCenter.default.post(name: .cursorHighlightNeedsUpdate, object: nil)
+            }
         } else if !manager.needsAnimationLoop {
             stopAnimationLoop()
         }

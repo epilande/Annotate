@@ -142,7 +142,11 @@ class CursorHighlightView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
-        if let animation = manager.releaseAnimation, !animation.isExpired {
+        // Gated like the other effects: a window ordered out mid-ripple, by click effects
+        // turning off or by the ripple being on another display, is cleared first, and must
+        // not show the ring when it is ordered back in.
+        if manager.isActive, let animation = manager.releaseAnimation, !animation.isExpired,
+           window.screen?.frame.contains(animation.center) ?? false {
             let windowPoint = window.convertPoint(fromScreen: animation.center)
             let localPoint = convert(windowPoint, from: nil)
 

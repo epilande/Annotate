@@ -93,9 +93,6 @@ class CursorHighlightManager: @unchecked Sendable {
         get { settings[.clickRippleEnabled] }
         set {
             settings[.clickRippleEnabled] = newValue
-            // Only click effects track a press. One left over would hide the spotlight, and
-            // with its release dropped nothing would end it.
-            if !newValue { isMouseDown = false }
             notifyStateChanged()
         }
     }
@@ -429,6 +426,10 @@ class CursorHighlightManager: @unchecked Sendable {
     /// Reads the pointer location each animation frame. Tests replace it to place the pointer.
     var pointerLocation: @MainActor () -> NSPoint = { NSEvent.mouseLocation }
 
+    /// Reads which mouse buttons are down, as `NSEvent.pressedMouseButtons` does. Tests replace
+    /// it to hold or release a button.
+    var pressedMouseButtons: @MainActor () -> Int = { NSEvent.pressedMouseButtons }
+
     /// How long to wait after the last mouse event before checking unmonitored cursor movement.
     /// A Cmd+Shift+5 recording keeps the selection window up but still delivers mouse events.
     static let mouseEventGapForSelectionCheck: CFTimeInterval = 0.1
@@ -483,12 +484,14 @@ class CursorHighlightManager: @unchecked Sendable {
     /// drawing it, would stay up until the next click. Only the tracked button counts, so a
     /// held middle or side button doesn't keep the press alive. Called each animation frame.
     /// Returns whether it ended the press.
+    /// `pressedButtons` and `time` default to `pressedMouseButtons()` and the current time,
+    /// read only while a press is tracked: this runs every frame of every visible window.
     @discardableResult
-    func clearStalePress(
-        pressedButtons: Int = NSEvent.pressedMouseButtons,
-        at time: CFTimeInterval = CACurrentMediaTime()
-    ) -> Bool {
-        guard isMouseDown, pressedButtons & (1 << pressedButtonNumber) == 0 else {
+    func clearStalePress(pressedButtons: Int? = nil, at time: CFTimeInterval? = nil) -> Bool {
+        guard isMouseDown else { return false }
+        let pressedButtons = pressedButtons ?? pressedMouseButtons()
+        let time = time ?? CACurrentMediaTime()
+        guard pressedButtons & (1 << pressedButtonNumber) == 0 else {
             buttonUpSeenAt = nil
             return false
         }
@@ -566,7 +569,16 @@ class CursorHighlightManager: @unchecked Sendable {
 
     // MARK: - Notifications
 
+    /// Every change that can turn click effects off comes through here: the setting, the
+    /// overlay gate, an excluded app, the screenshot selection. With click effects off nothing
+    /// draws a tracked press or its ripple, and its windows go out, so no animation frame would
+    /// run stale-press recovery. A press left behind would come back as a phantom ring, and hide
+    /// the spotlight meanwhile, so it ends here, and any ripple with it.
     private func notifyStateChanged() {
+        if !isActive {
+            isMouseDown = false
+            releaseAnimation = nil
+        }
         NotificationCenter.default.post(name: .cursorHighlightStateChanged, object: nil)
     }
 }
