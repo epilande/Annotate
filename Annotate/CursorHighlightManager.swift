@@ -42,7 +42,11 @@ class CursorHighlightManager: @unchecked Sendable {
     private let settings: SettingsStore
 
     var cursorPosition: NSPoint = .zero
-    var isMouseDown: Bool = false
+    var isMouseDown: Bool = false {
+        didSet { buttonUpSeenAt = nil }
+    }
+    /// `NSEvent.buttonNumber` of the tracked press: 0 for the left button, 1 for the right.
+    var pressedButtonNumber = 0
     var mouseDownTime: CFTimeInterval = 0
     var releaseAnimation: ReleaseAnimation?
 
@@ -277,10 +281,32 @@ class CursorHighlightManager: @unchecked Sendable {
         releaseAnimation.map { !$0.isExpired } ?? false
     }
 
+    /// Whether a cursor window covering `screenFrame` has to be ordered in. The window is
+    /// screen sized, and payment and Touch ID sheets treat any window over them as covering
+    /// them, even a clear click-through one (#168), so it stays out while nothing draws.
+    ///
+    /// Spotlight, dimming, and the active cursor draw continuously. A click effect draws only
+    /// while the mouse is down and during the release animation, on the display where it
+    /// happens. While the user annotates, the window stays in with click effects on: ordering
+    /// it out from under the pointer makes AppKit set the arrow, which would replace the
+    /// tool's cursor after every stroke. Only the display being annotated keeps its window.
+    func needsCursorWindow(onScreenFrame screenFrame: NSRect) -> Bool {
+        if cursorHighlightAvailable || shouldShowActiveCursorOnAnyScreen() { return true }
+        guard isActive else { return false }
+        if hasInteractiveOverlay(onScreenFrame: screenFrame) { return true }
+        if isMouseDown && screenFrame.contains(cursorPosition) { return true }
+        if let animation = releaseAnimation, !animation.isExpired, screenFrame.contains(animation.center) {
+            return true
+        }
+        return false
+    }
+
     /// Whether the animation loop should continue running
+    /// A tracked press keeps it running even when nothing draws for it, so `clearStalePress`
+    /// can still end a press whose mouse-up was dropped.
     var needsAnimationLoop: Bool {
         shouldShowCursorHighlight || shouldShowDimming || shouldShowRing || hasActiveAnimation
-            || shouldShowActiveCursorOnAnyScreen()
+            || shouldShowActiveCursorOnAnyScreen() || isMouseDown
     }
 
     // MARK: - Per-Screen Active Cursor
@@ -309,6 +335,15 @@ class CursorHighlightManager: @unchecked Sendable {
 
     func hasAnyActiveOverlay() -> Bool {
         AppDelegate.shared?.overlayWindows.values.contains { $0.isVisible } ?? false
+    }
+
+    /// Whether an overlay the user is annotating on is visible on the display at `screenFrame`.
+    /// An Always-On overlay is visible too, but it is click-through and the pointer belongs to
+    /// the apps beneath it.
+    func hasInteractiveOverlay(onScreenFrame screenFrame: NSRect) -> Bool {
+        AppDelegate.shared?.overlayWindows.values.contains {
+            $0.isVisible && !$0.ignoresMouseEvents && $0.frame.intersects(screenFrame)
+        } ?? false
     }
 
     /// "Only Show While Annotating" applies to the whole cursor-highlight feature.
@@ -388,6 +423,13 @@ class CursorHighlightManager: @unchecked Sendable {
     /// Looks for the selection's window. Tests replace it to avoid reading the real window list.
     var screenshotSelectionDetector: @MainActor () -> Bool = ScreenshotSelection.isVisible
 
+    /// Reads the pointer location each animation frame. Tests replace it to place the pointer.
+    var pointerLocation: @MainActor () -> NSPoint = { NSEvent.mouseLocation }
+
+    /// Reads which mouse buttons are down, as `NSEvent.pressedMouseButtons` does. Tests replace
+    /// it to hold or release a button.
+    var pressedMouseButtons: @MainActor () -> Int = { NSEvent.pressedMouseButtons }
+
     /// How long to wait after the last mouse event before checking unmonitored cursor movement.
     /// A Cmd+Shift+5 recording keeps the selection window up but still delivers mouse events.
     static let mouseEventGapForSelectionCheck: CFTimeInterval = 0.1
@@ -427,7 +469,52 @@ class CursorHighlightManager: @unchecked Sendable {
         isScreenshotSelectionActive = screenshotSelectionDetector()
     }
 
+    // MARK: - Stale Press
+
+    /// How long the tracked button may read as up before its mouse-up counts as dropped. The
+    /// button state can change before the monitor delivers the event, so recovering at once
+    /// would order the window out just before the mouse-up orders it back in for the ripple.
+    static let stalePressGrace: CFTimeInterval = 0.1
+
+    /// When the tracked button was first seen up during the current press.
+    private var buttonUpSeenAt: CFTimeInterval?
+
+    /// Ends a press whose mouse-up never reached the monitors, which macOS can drop (a
+    /// synthesized one, for example). Without this the hold ring, and the screen-sized window
+    /// drawing it, would stay up until the next click. Only the tracked button counts, so a
+    /// held middle or side button doesn't keep the press alive. Called each animation frame.
+    /// Returns whether it ended the press.
+    /// `pressedButtons` and `time` default to `pressedMouseButtons()` and the current time,
+    /// read only while a press is tracked: this runs every frame of every visible window.
+    @discardableResult
+    func clearStalePress(pressedButtons: Int? = nil, at time: CFTimeInterval? = nil) -> Bool {
+        guard isMouseDown else { return false }
+        let pressedButtons = pressedButtons ?? pressedMouseButtons()
+        let time = time ?? CACurrentMediaTime()
+        guard pressedButtons & (1 << pressedButtonNumber) == 0 else {
+            buttonUpSeenAt = nil
+            return false
+        }
+        guard let upSince = buttonUpSeenAt else {
+            buttonUpSeenAt = time
+            return false
+        }
+        guard time - upSince >= Self.stalePressGrace else { return false }
+        releasePress()
+        // Every display may have painted the ring, so each cursor window clears it.
+        notifyStateChanged()
+        return true
+    }
+
     // MARK: - Release Animation
+
+    /// Ends the tracked press with the release ripple. The mouse-up handler and stale-press
+    /// recovery share it; once either has run there is no press, so the other does nothing.
+    func releasePress() {
+        guard isMouseDown else { return }
+        startReleaseAnimation()
+        isMouseDown = false
+    }
 
     func startReleaseAnimation() {
         guard isActive else { return }
@@ -482,7 +569,16 @@ class CursorHighlightManager: @unchecked Sendable {
 
     // MARK: - Notifications
 
+    /// Every change that can turn click effects off comes through here: the setting, the
+    /// overlay gate, an excluded app, the screenshot selection. With click effects off nothing
+    /// draws a tracked press or its ripple, and its windows go out, so no animation frame would
+    /// run stale-press recovery. A press left behind would come back as a phantom ring, and hide
+    /// the spotlight meanwhile, so it ends here, and any ripple with it.
     private func notifyStateChanged() {
+        if !isActive {
+            isMouseDown = false
+            releaseAnimation = nil
+        }
         NotificationCenter.default.post(name: .cursorHighlightStateChanged, object: nil)
     }
 }

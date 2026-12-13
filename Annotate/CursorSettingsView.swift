@@ -119,14 +119,6 @@ struct CursorSettingsView: View {
                     .onChange(of: spotlightAutoDimEnabled) { _, _ in
                         CursorHighlightManager.shared.spotlightAutoDimEnabled = spotlightAutoDimEnabled
                     }
-
-                    Toggle(isOn: $spotlightRequiresOverlay) {
-                        Text("Only Show While Annotating")
-                        Text("Show the spotlight only while the overlay is active")
-                    }
-                    .onChange(of: spotlightRequiresOverlay) { _, _ in
-                        CursorHighlightManager.shared.spotlightRequiresOverlay = spotlightRequiresOverlay
-                    }
                 }
 
                 Toggle(isOn: $clickEffectsEnabled) {
@@ -166,6 +158,16 @@ struct CursorSettingsView: View {
                         }
                     } label: {
                         Text("Effect Color")
+                    }
+
+                    // The gate applies to the spotlight and click effects alike, so it shows
+                    // with either one.
+                    Toggle(isOn: $spotlightRequiresOverlay) {
+                        Text("Only Show While Annotating")
+                        Text("Show the spotlight and click effects only while the overlay is active")
+                    }
+                    .onChange(of: spotlightRequiresOverlay) { _, _ in
+                        CursorHighlightManager.shared.spotlightRequiresOverlay = spotlightRequiresOverlay
                     }
                 }
             } header: {

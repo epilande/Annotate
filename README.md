@@ -473,10 +473,10 @@ Settings are organized into a sidebar with six panes: **General**, **Tools**, **
 - **Dim Background**: Darken the screen except a clear area around the cursor. Off each time the spotlight is enabled unless Dim Automatically is on.
 - **Dimming Amount**: Adjust how dark the background gets (20-90%).
 - **Dim Automatically**: Turn on background dimming whenever the spotlight is enabled.
-- **Only Show While Annotating**: Show the spotlight only while the overlay is active.
 - **Enable Click Effect**: Show a ripple on click and a highlight while holding.
 - **Click Effect Size**: Adjust the size of the click ripple and hold highlight (30-100).
 - **Effect Color**: Choose the color used for the spotlight and click effects from the color palette.
+- **Only Show While Annotating**: Show the spotlight and click effects only while the overlay is active.
 - **Hide Cursor Effects In**: Suppress spotlight and click effects while one of these apps is focused (e.g. UTM, games, or remote desktop clients).
 
 Cursor effects hide while the macOS screenshot selection (<kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>4</kbd> or <kbd>5</kbd>) is on screen, so they stay out of the capture. They still show in screen recordings.
