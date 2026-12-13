@@ -38,14 +38,31 @@ final class CursorHighlightWindowTests: XCTestCase {
     /// Swaps in a manager on test defaults and makes a window that draws from it: the view
     /// keeps the manager it was made with.
     private func makeWindow() -> (CursorHighlightManager, CursorHighlightWindow) {
+        let manager = makeManager()
+        return (manager, addWindow(frame: NSRect(x: 0, y: 0, width: 800, height: 600)))
+    }
+
+    private func makeManager() -> CursorHighlightManager {
         let defaults = TestUserDefaults.create()
         let originalShared = CursorHighlightManager.shared
         let originalAppDelegate = AppDelegate.shared
         AppDelegate.shared = nil
         let manager = CursorHighlightManager(userDefaults: defaults)
+        // Each frame re-reads the pointer; keep it where the test put it, not the real mouse.
+        manager.pointerLocation = { [unowned manager] in manager.cursorPosition }
         CursorHighlightManager.shared = manager
+        addTeardownBlock { @MainActor in
+            CursorHighlightManager.shared = originalShared
+            AppDelegate.shared = originalAppDelegate
+            TestUserDefaults.removeSuite()
+        }
+        return manager
+    }
+
+    /// A cursor window over `frame`, as the app makes one per display.
+    private func addWindow(frame: NSRect) -> CursorHighlightWindow {
         let window = CursorHighlightWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            contentRect: frame,
             styleMask: .borderless,
             backing: .buffered,
             defer: false
@@ -53,11 +70,32 @@ final class CursorHighlightWindowTests: XCTestCase {
         addTeardownBlock { @MainActor in
             window.stopAnimationLoop()
             window.close()
-            CursorHighlightManager.shared = originalShared
-            AppDelegate.shared = originalAppDelegate
-            TestUserDefaults.removeSuite()
         }
-        return (manager, window)
+        return window
+    }
+
+    /// Skips when this environment can't order any window in, so a cursor window that stays
+    /// out after `startEffects()` fails as a regression instead of passing as a skip.
+    private func skipUnlessWindowsCanOrderIn() throws {
+        let probe = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 10, height: 10),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        probe.isReleasedWhenClosed = false
+        probe.orderFront(nil)
+        let canOrderIn = probe.isVisible
+        probe.close()
+        try XCTSkipUnless(canOrderIn, "Windows can't be ordered in in this test environment")
+    }
+
+    /// Runs the run loop until `condition` holds; CI can stall a pass for seconds.
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) {
+        let deadline = CACurrentMediaTime() + timeout
+        while !condition() && CACurrentMediaTime() < deadline {
+            wait(for: 0.02)
+        }
     }
 
     private func layer(named name: String, in window: CursorHighlightWindow) throws -> CALayer {
@@ -131,10 +169,11 @@ final class CursorHighlightWindowTests: XCTestCase {
         window.updateVisibility()
         XCTAssertFalse(window.isVisible)
 
+        try skipUnlessWindowsCanOrderIn()
         press(manager)
         window.startEffects()
 
-        try XCTSkipUnless(window.isVisible, "Windows can't be ordered in in this test environment")
+        XCTAssertTrue(window.isVisible, "A press orders the window in")
         XCTAssertNotNil(window.animationDisplayLink)
         XCTAssertGreaterThan(
             try layer(named: "holdRing", in: window).opacity,
@@ -166,22 +205,72 @@ final class CursorHighlightWindowTests: XCTestCase {
     func testWindowOrdersItselfOutWhenTheReleaseAnimationEnds() throws {
         let (manager, window) = makeWindow()
         manager.clickEffectsEnabled = true
+        try skipUnlessWindowsCanOrderIn()
         press(manager)
         window.startEffects()
-        try XCTSkipUnless(window.isVisible, "Windows can't be ordered in in this test environment")
+        XCTAssertTrue(window.isVisible, "A press orders the window in")
 
-        manager.startReleaseAnimation()
-        manager.isMouseDown = false
+        manager.releasePress()
         XCTAssertNotNil(manager.releaseAnimation)
 
-        // The display link ticks through the run loop; CI can stall a pass for seconds.
-        let deadline = CACurrentMediaTime() + 5
-        while window.isVisible && CACurrentMediaTime() < deadline {
-            wait(for: 0.05)
-        }
+        // The display link ticks through the run loop.
+        waitUntil { !window.isVisible }
 
         XCTAssertFalse(window.isVisible, "The window leaves once the ripple has finished")
         XCTAssertNil(window.animationDisplayLink)
         XCTAssertEqual(try layer(named: "releaseRing", in: window).opacity, 0)
+    }
+
+    func testDroppedMouseUpClearsThePaintedRingWhileSpotlightKeepsWindowIn() throws {
+        try skipUnlessWindowsCanOrderIn()
+        let (manager, window) = makeWindow()
+        manager.clickEffectsEnabled = true
+        manager.cursorHighlightEnabled = true
+        window.updateVisibility()
+        XCTAssertTrue(window.isVisible)
+
+        // The mouse-down handler paints the ring right away. No button is really held, so
+        // the release reads as dropped.
+        press(manager)
+        window.highlightView.updateHoldRingPosition()
+        window.startEffects()
+        let holdRing = try layer(named: "holdRing", in: window)
+        XCTAssertGreaterThan(holdRing.opacity, 0)
+
+        waitUntil { !manager.isMouseDown && holdRing.opacity == 0 }
+
+        XCTAssertFalse(manager.isMouseDown, "Recovery ends the press")
+        XCTAssertEqual(holdRing.opacity, 0, "The painted ring must not stay on screen")
+        XCTAssertTrue(window.isVisible, "The spotlight still needs the window")
+    }
+
+    func testDragToAnotherDisplayOrdersTheFirstDisplaysWindowOutBeforeRelease() throws {
+        try skipUnlessWindowsCanOrderIn()
+        let manager = makeManager()
+        let screen = try XCTUnwrap(NSScreen.main).frame
+        // Two halves of one display stand in for two displays: the window decides from its
+        // own frame. (The view decides from its NSScreen, so its layers aren't checked here.)
+        let (left, right) = screen.divided(atDistance: screen.width / 2, from: .minXEdge)
+        let first = addWindow(frame: left)
+        let second = addWindow(frame: right)
+        manager.clickEffectsEnabled = true
+
+        // Press on the first display, then drag onto the second, as the mouse monitors do.
+        manager.cursorPosition = NSPoint(x: left.midX, y: left.midY)
+        manager.mouseDownTime = CACurrentMediaTime()
+        manager.isMouseDown = true
+        first.startEffects()
+        XCTAssertTrue(first.isVisible)
+        manager.cursorPosition = NSPoint(x: right.midX, y: right.midY)
+        second.startEffects()
+        XCTAssertTrue(second.isVisible, "The drag carries the ring onto the second display")
+
+        waitUntil { !first.isVisible }
+
+        XCTAssertFalse(
+            first.isVisible,
+            "With nothing to draw, the first display's window leaves while the second still draws"
+        )
+        XCTAssertTrue(second.isVisible)
     }
 }

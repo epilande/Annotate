@@ -1066,6 +1066,7 @@ class OverlayWindow: NSPanel {
         if cursorManager.isActive {
             cursorManager.cursorPosition = NSEvent.mouseLocation
             cursorManager.isMouseDown = true
+            cursorManager.pressedButtonNumber = event.buttonNumber
             cursorManager.mouseDownTime = CACurrentMediaTime()
             // Only notify on mouseDown to start animation loop
             NotificationCenter.default.post(name: .cursorHighlightNeedsUpdate, object: nil)
@@ -1686,8 +1687,8 @@ class OverlayWindow: NSPanel {
 
         let cursorManager = CursorHighlightManager.shared
         if cursorManager.isActive {
-            cursorManager.startReleaseAnimation()
-            cursorManager.isMouseDown = false
+            // The local mouse monitor usually ended the press already, so this is a no-op then.
+            cursorManager.releasePress()
             NotificationCenter.default.post(name: .cursorHighlightNeedsUpdate, object: nil)
         }
 

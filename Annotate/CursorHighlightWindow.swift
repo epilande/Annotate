@@ -86,8 +86,12 @@ class CursorHighlightWindow: NSPanel {
     /// visible, plus one extra frame after it turns off so its layer opacity can be zeroed.
     @objc private func updateAnimation(_: CADisplayLink) {
         let manager = CursorHighlightManager.shared
-        manager.refreshCursorPosition()
-        manager.clearStalePress()
+        manager.refreshCursorPosition(location: manager.pointerLocation())
+        if manager.clearStalePress() {
+            // The ring may have been painted before any frame marked it shown, so the
+            // transition below would skip it. The ripple that replaced it is drawn below.
+            highlightView.updateHoldRingPosition()
+        }
 
         // Only call update functions for active features (or when transitioning to inactive to hide)
         let showingSpotlight = manager.shouldShowCursorHighlight
@@ -123,15 +127,16 @@ class CursorHighlightWindow: NSPanel {
         }
         wasShowingActiveCursor = showingActiveCursor
 
-        if !manager.needsAnimationLoop {
+        // Nothing left to draw on this display, such as a finished ripple or a drag that
+        // carried the ring to another display: the window goes now, whatever the other
+        // displays are still drawing. It is cleared first so the next click doesn't show a
+        // stale ring. Capture Area's picker keeps it in, as in `updateVisibility()`.
+        if !isNeeded && !manager.isRegionPickerOpenOnAnyScreen {
             stopAnimationLoop()
-            // A click effect that just finished leaves nothing to draw, so the window goes,
-            // cleared first so the next click doesn't show a stale ring. Capture Area's picker
-            // keeps it in, as in `updateVisibility()`.
-            if !isNeeded && !manager.isRegionPickerOpenOnAnyScreen {
-                updateLayers()
-                orderOut(nil)
-            }
+            updateLayers()
+            orderOut(nil)
+        } else if !manager.needsAnimationLoop {
+            stopAnimationLoop()
         }
     }
 

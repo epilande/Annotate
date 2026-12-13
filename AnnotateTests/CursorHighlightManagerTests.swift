@@ -399,40 +399,120 @@ final class CursorHighlightManagerTests: XCTestCase {
         overlayWindow.orderFront(nil)
         try XCTSkipUnless(overlayWindow.isVisible, "Overlay window is not visible in this test environment")
 
+        // A display beside the annotated one, whether or not one is attached.
+        let otherDisplay = screen.frame.offsetBy(dx: screen.frame.width, dy: 0)
+
         withExtendedLifetime(appDelegate) {
             manager.clickEffectsEnabled = true
             XCTAssertTrue(
-                manager.needsCursorWindow(onScreenFrame: screenFrame),
+                manager.needsCursorWindow(onScreenFrame: screen.frame),
                 "Ordering the window out under the pointer would reset the tool's cursor to the arrow"
+            )
+            XCTAssertFalse(
+                manager.needsCursorWindow(onScreenFrame: otherDisplay),
+                "Annotating on one display must not pin an idle window on another"
             )
 
             // Always-On: the overlay is visible but click-through, so the user isn't annotating.
             overlayWindow.ignoresMouseEvents = true
-            XCTAssertFalse(manager.hasInteractiveOverlay())
-            XCTAssertFalse(manager.needsCursorWindow(onScreenFrame: screenFrame))
+            XCTAssertFalse(manager.hasInteractiveOverlay(onScreenFrame: screen.frame))
+            XCTAssertFalse(manager.needsCursorWindow(onScreenFrame: screen.frame))
 
             manager.clickEffectsEnabled = false
             overlayWindow.ignoresMouseEvents = false
             XCTAssertFalse(
-                manager.needsCursorWindow(onScreenFrame: screenFrame),
+                manager.needsCursorWindow(onScreenFrame: screen.frame),
                 "With no effect on, annotating alone doesn't need the window"
             )
         }
     }
 
-    func testClearStalePressEndsAPressWhoseMouseUpWasDropped() {
+    // MARK: - Stale press recovery
+
+    func testClearStalePressEndsAPressWhoseMouseUpWasDroppedAfterTheGrace() {
         manager.clickEffectsEnabled = true
         manager.cursorPosition = NSPoint(x: 100, y: 100)
         manager.isMouseDown = true
+        let grace = CursorHighlightManager.stalePressGrace
 
-        manager.clearStalePress(pressedButtons: 1)
+        XCTAssertFalse(manager.clearStalePress(pressedButtons: 1, at: 10))
         XCTAssertTrue(manager.isMouseDown, "A button still held keeps the press")
 
-        manager.clearStalePress(pressedButtons: 0)
+        XCTAssertFalse(manager.clearStalePress(pressedButtons: 0, at: 11))
+        XCTAssertFalse(manager.clearStalePress(pressedButtons: 0, at: 11 + grace / 2))
+        XCTAssertTrue(
+            manager.isMouseDown,
+            "The button state can lead the mouse-up event, so the press waits for it a moment"
+        )
+
+        XCTAssertTrue(manager.clearStalePress(pressedButtons: 0, at: 11 + grace * 1.5))
         XCTAssertFalse(manager.isMouseDown)
+        XCTAssertNotNil(manager.releaseAnimation, "Recovery ends the press the way a mouse-up does")
         XCTAssertFalse(
-            manager.needsCursorWindow(onScreenFrame: screenFrame),
+            manager.needsCursorWindow(onScreenFrame: otherScreenFrame),
             "A dropped mouse-up must not leave the screen-sized window up"
+        )
+    }
+
+    func testClearStalePressRestartsTheGraceWhenTheButtonIsDownAgain() {
+        manager.clickEffectsEnabled = true
+        manager.isMouseDown = true
+        let grace = CursorHighlightManager.stalePressGrace
+
+        manager.clearStalePress(pressedButtons: 0, at: 10)
+        manager.clearStalePress(pressedButtons: 1, at: 10 + grace / 2)
+        XCTAssertFalse(manager.clearStalePress(pressedButtons: 0, at: 10 + grace * 1.5))
+        XCTAssertTrue(manager.isMouseDown)
+    }
+
+    func testClearStalePressWatchesOnlyTheTrackedButton() {
+        manager.clickEffectsEnabled = true
+        let grace = CursorHighlightManager.stalePressGrace
+        let middleButton = 1 << 2
+
+        // Left press, its mouse-up dropped, while a middle button is held.
+        manager.isMouseDown = true
+        manager.pressedButtonNumber = 0
+        manager.clearStalePress(pressedButtons: middleButton, at: 10)
+        XCTAssertTrue(manager.clearStalePress(pressedButtons: middleButton, at: 10 + grace * 1.5))
+
+        // A held right press stays.
+        manager.isMouseDown = true
+        manager.pressedButtonNumber = 1
+        manager.clearStalePress(pressedButtons: 1 << 1, at: 20)
+        XCTAssertFalse(manager.clearStalePress(pressedButtons: 1 << 1, at: 20 + grace * 1.5))
+        XCTAssertTrue(manager.isMouseDown)
+    }
+
+    func testReleasePressRunsOnceSoALateMouseUpDoesNotRestartTheRipple() throws {
+        manager.clickEffectsEnabled = true
+        manager.isMouseDown = true
+
+        manager.releasePress()
+        let ripple = try XCTUnwrap(manager.releaseAnimation)
+
+        manager.releasePress()
+        XCTAssertEqual(manager.releaseAnimation?.startTime, ripple.startTime)
+    }
+
+    func testTurningClickEffectsOffEndsTheTrackedPress() {
+        manager.clickEffectsEnabled = true
+        manager.cursorHighlightEnabled = true
+        manager.isMouseDown = true
+        XCTAssertFalse(manager.shouldShowCursorHighlight)
+
+        manager.clickEffectsEnabled = false
+
+        XCTAssertFalse(manager.isMouseDown)
+        XCTAssertTrue(manager.shouldShowCursorHighlight, "The spotlight comes back without waiting for a release")
+    }
+
+    func testTrackedPressKeepsTheAnimationLoopRunningForRecovery() {
+        manager.isMouseDown = true
+
+        XCTAssertTrue(
+            manager.needsAnimationLoop,
+            "With nothing drawing for the press, the loop must still run to notice a dropped mouse-up"
         )
     }
 

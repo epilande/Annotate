@@ -1345,6 +1345,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         guard manager.isActive else { return }
 
         manager.isMouseDown = true
+        manager.pressedButtonNumber = event.buttonNumber
         manager.mouseDownTime = CACurrentMediaTime()
         manager.cursorPosition = NSEvent.mouseLocation
 
@@ -1366,8 +1367,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             return
         }
 
-        manager.startReleaseAnimation()
-        manager.isMouseDown = false
+        // Stale-press recovery may already have ended this press with its ripple; starting
+        // another would restart it.
+        guard manager.isMouseDown else { return }
+        manager.releasePress()
 
         cursorHighlightWindows.values.forEach { $0.highlightView.updateHoldRingPosition() }
 
