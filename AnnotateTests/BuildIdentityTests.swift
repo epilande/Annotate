@@ -4,7 +4,7 @@ import XCTest
 @testable import Annotate
 
 /// #130: Debug builds name their branch, commit, and build date; Release builds (a nil
-/// identity) keep today's status icon and menu.
+/// identity) keep today's menu and About panel.
 @MainActor
 final class BuildIdentityTests: XCTestCase {
     private let stamped: [String: Any] = [
@@ -108,78 +108,5 @@ final class BuildIdentityTests: XCTestCase {
         XCTAssertNil(header.action)
         XCTAssertEqual(header.toolTip, identity.builtText)
         XCTAssertTrue(items[1].isSeparatorItem)
-    }
-
-    // MARK: - Status icon badge
-
-    func testReleaseKeepsTheStatusIconAsIs() throws {
-        let icon = try XCTUnwrap(AppDelegate.statusIcon(color: .gray, showing: nil))
-        XCTAssertTrue(BuildIdentity.statusIcon(icon, badgedFor: nil) === icon)
-    }
-
-    func testDevBuildBadgesTheStatusIcon() throws {
-        let icon = try XCTUnwrap(AppDelegate.statusIcon(color: .gray, showing: nil))
-        let badged = BuildIdentity.statusIcon(icon, badgedFor: BuildIdentity())
-        let original = render(icon)
-        let marked = render(badged)
-
-        XCTAssertEqual(badged.size, icon.size)
-        XCTAssertFalse(badged.isTemplate)
-        XCTAssertEqual(badged.accessibilityDescription, "Annotate")
-
-        // An orange dot in the bottom right corner, whatever the system appearance.
-        let dot = pixel(marked, at: NSPoint(x: BuildIdentity.badgeRect.midX, y: BuildIdentity.badgeRect.midY))
-        XCTAssertGreaterThan(dot.redComponent, 0.9)
-        XCTAssertEqual(dot.greenComponent, 0.6, accuracy: 0.15)
-        XCTAssertLessThan(dot.blueComponent, 0.2)
-        XCTAssertEqual(dot.alphaComponent, 1, accuracy: 0.01)
-
-        // The ring is cleared next to the dot, so the dot reads as a badge on any ring color.
-        let besideDot = NSPoint(x: 16.76, y: 7.04)
-        XCTAssertGreaterThan(pixel(original, at: besideDot).alphaComponent, 0.5, "The ring runs here")
-        XCTAssertEqual(pixel(marked, at: besideDot).alphaComponent, 0, accuracy: 0.01)
-
-        // The rest of the icon is untouched.
-        let farSide = NSPoint(x: 3.34, y: 14.66)
-        XCTAssertGreaterThan(pixel(original, at: farSide).alphaComponent, 0.5, "The ring runs here")
-        XCTAssertEqual(pixel(marked, at: farSide), pixel(original, at: farSide))
-    }
-
-    func testTheBadgeAlsoMarksCaptureConfirmations() throws {
-        let saved = try XCTUnwrap(AppDelegate.statusIcon(color: .gray, showing: .saved))
-        let badged = BuildIdentity.statusIcon(saved, badgedFor: BuildIdentity())
-
-        XCTAssertEqual(badged.accessibilityDescription, "Capture saved")
-        XCTAssertNotEqual(badged.tiffRepresentation, saved.tiffRepresentation)
-    }
-
-    // MARK: - Helpers
-
-    private let scale: CGFloat = 2
-
-    private func render(_ image: NSImage) -> NSBitmapImageRep {
-        let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: Int(image.size.width * scale),
-            pixelsHigh: Int(image.size.height * scale),
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0)!
-        rep.size = image.size
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        image.draw(in: NSRect(origin: .zero, size: image.size))
-        NSGraphicsContext.restoreGraphicsState()
-        return rep
-    }
-
-    private func pixel(_ rep: NSBitmapImageRep, at point: NSPoint) -> NSColor {
-        let x = Int(point.x * scale)
-        let row = rep.pixelsHigh - 1 - Int(point.y * scale)
-        return rep.colorAt(x: x, y: row)?.usingColorSpace(.deviceRGB) ?? .clear
     }
 }

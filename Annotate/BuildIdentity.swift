@@ -7,7 +7,8 @@ extension NSUserInterfaceItemIdentifier {
 
 /// Which checkout a Debug build came from, so several builds running side by side can be told
 /// apart (#130). `scripts/stamp_build_info.sh` writes the keys into the built Info.plist. Release
-/// builds have no identity and show no badge, header, or build details.
+/// builds have no identity and show no header, tooltip, or build details. The menu bar icon
+/// is the same in both.
 struct BuildIdentity: Equatable, Sendable {
     static let branchKey = "AnnotateGitBranch"
     static let commitKey = "AnnotateGitCommit"
@@ -97,41 +98,6 @@ extension BuildIdentity {
 // MARK: - Status item
 
 extension BuildIdentity {
-    static let badgeColor = NSColor.systemOrange
-    /// The badge dot in the 18 pt status icon: bottom right, on the ring and clear of the
-    /// pencil, which runs from bottom left to top right.
-    static let badgeRect = NSRect(x: 11, y: 0, width: 7, height: 7)
-    /// Cleared around the dot so it reads as a badge on any ring color.
-    static let badgeGap: CGFloat = 1.5
-
-    /// `icon` with an orange dot in its bottom right corner when `identity` is set, otherwise
-    /// `icon` itself, so Release keeps today's icon.
-    static func statusIcon(_ icon: NSImage, badgedFor identity: BuildIdentity?) -> NSImage {
-        guard identity != nil else { return icon }
-        let size = icon.size
-        // Drawn on demand, like `CaptureConfirmation.statusIcon(ringColor:)`, so the badge stays
-        // sharp at any backing scale and the orange follows the menu bar's appearance.
-        let badged = NSImage(size: size, flipped: false) { _ in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            // The clear gap erases only the icon, inside a layer of its own.
-            context.saveGState()
-            context.beginTransparencyLayer(auxiliaryInfo: nil)
-            icon.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1)
-            NSGraphicsContext.current?.compositingOperation = .clear
-            NSBezierPath(ovalIn: badgeRect.insetBy(dx: -badgeGap, dy: -badgeGap)).fill()
-            NSGraphicsContext.current?.compositingOperation = .sourceOver
-            badgeColor.setFill()
-            NSBezierPath(ovalIn: badgeRect).fill()
-            context.endTransparencyLayer()
-            context.restoreGState()
-            return true
-        }
-        badged.isTemplate = false
-        // VoiceOver keeps the icon's own description; the status item's tooltip names the build.
-        badged.accessibilityDescription = icon.accessibilityDescription
-        return badged
-    }
-
     /// The rows the status menu starts with: a disabled title and a separator when `identity`
     /// is set, none in Release.
     static func statusMenuHeader(for identity: BuildIdentity?) -> [NSMenuItem] {

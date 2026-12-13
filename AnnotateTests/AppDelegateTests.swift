@@ -97,6 +97,9 @@ final class AppDelegateTests: XCTestCase, Sendable {
         XCTAssertFalse(header.isEnabled)
         XCTAssertEqual(appDelegate.statusItem.button?.toolTip, identity.title)
         XCTAssertEqual(appDelegate.statusItem.button?.image?.accessibilityDescription, "Annotate")
+        // The menu bar icon stays the same as Release's: no badge or other mark.
+        let plainIcon = try XCTUnwrap(AppDelegate.statusIcon(color: appDelegate.statusIconColor, showing: nil))
+        XCTAssertEqual(appDelegate.statusItem.button?.image?.tiffRepresentation, plainIcon.tiffRepresentation)
     }
 
     // MARK: - Status menu helpers

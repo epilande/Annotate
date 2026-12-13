@@ -1092,13 +1092,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     /// Draws the status item from the current state: the pencil, or a capture's confirmation
-    /// icon while it is up. Debug builds add the dev badge and name the build in the tooltip.
+    /// icon while it is up. Debug builds name the build in the tooltip and keep Release's icon.
     func renderStatusIcon() {
         guard let button = statusItem?.button else { return }
         let confirmation = captureConfirmation.isShowing ? shownCaptureConfirmation : nil
         // Without the symbol, the icon already showing beats an empty status item.
         guard let image = Self.statusIcon(color: statusIconColor, showing: confirmation) else { return }
-        button.image = BuildIdentity.statusIcon(image, badgedFor: BuildIdentity.current)
+        button.image = image
         button.toolTip = BuildIdentity.current?.title
     }
 
