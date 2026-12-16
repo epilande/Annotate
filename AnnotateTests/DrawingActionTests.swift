@@ -67,12 +67,12 @@ final class DrawingActionTests: XCTestCase {
     func testMoveTextAction() {
         let oldPosition = NSPoint(x: 0, y: 0)
         let newPosition = NSPoint(x: 100, y: 100)
-        let index = 0
+        let id = UUID()
 
-        let action = DrawingAction.moveText(index, oldPosition, newPosition)
+        let action = DrawingAction.moveText(id, oldPosition, newPosition)
 
-        if case .moveText(let actionIndex, let actionOld, let actionNew) = action {
-            XCTAssertEqual(actionIndex, index)
+        if case .moveText(let actionId, let actionOld, let actionNew) = action {
+            XCTAssertEqual(actionId, id)
             XCTAssertEqual(actionOld, oldPosition)
             XCTAssertEqual(actionNew, newPosition)
         } else {

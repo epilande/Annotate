@@ -550,8 +550,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
         case .addPath(let path):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if !target.paths.isEmpty {
-                        target.paths.removeLast()
+                    // By id, not last: undoing a delete or an erase appends, so the added
+                    // annotation may no longer be last.
+                    if let index = target.paths.lastIndex(where: { $0.id == path.id }) {
+                        target.paths.remove(at: index)
                         target.registerUndo(action: .removePath(path))
                     }
                 }
@@ -559,8 +561,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
         case .addArrow(let arrow):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if !target.arrows.isEmpty {
-                        target.arrows.removeLast()
+                    // By id, not last: undoing a delete or an erase appends, so the added
+                    // annotation may no longer be last.
+                    if let index = target.arrows.lastIndex(where: { $0.id == arrow.id }) {
+                        target.arrows.remove(at: index)
                         target.registerUndo(action: .removeArrow(arrow))
                     }
                 }
@@ -568,8 +572,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
         case .addLine(let line):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if !target.lines.isEmpty {
-                        target.lines.removeLast()
+                    // By id, not last: undoing a delete or an erase appends, so the added
+                    // annotation may no longer be last.
+                    if let index = target.lines.lastIndex(where: { $0.id == line.id }) {
+                        target.lines.remove(at: index)
                         target.registerUndo(action: .removeLine(line))
                     }
                 }
@@ -577,8 +583,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
         case .addHighlight(let highlight):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if !target.highlightPaths.isEmpty {
-                        target.highlightPaths.removeLast()
+                    // By id, not last: undoing a delete or an erase appends, so the added
+                    // annotation may no longer be last.
+                    if let index = target.highlightPaths.lastIndex(where: { $0.id == highlight.id }) {
+                        target.highlightPaths.remove(at: index)
                         target.registerUndo(action: .removeHighlight(highlight))
                     }
                 }
@@ -614,10 +622,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
         case .addRectangle(let rectangle):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    // Match by value: in Fade Mode an outline added later can fade out and be
+                    // By id, not last: in Fade Mode an outline added later can fade out and be
                     // compacted away, leaving a redaction last. Removing that instead would
                     // uncover what it hides.
-                    if let index = target.rectangles.lastIndex(of: rectangle) {
+                    if let index = target.rectangles.lastIndex(where: { $0.id == rectangle.id }) {
                         target.rectangles.remove(at: index)
                         target.registerUndo(action: .removeRectangle(rectangle))
                     }
@@ -651,8 +659,8 @@ class OverlayView: NSView, NSTextFieldDelegate {
         case .addText(let annotation):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if !target.textAnnotations.isEmpty {
-                        target.textAnnotations.removeLast()
+                    if let index = target.textAnnotations.lastIndex(where: { $0.id == annotation.id }) {
+                        target.textAnnotations.remove(at: index)
                         target.registerUndo(action: .removeText(annotation))
                     }
                 }
@@ -664,12 +672,12 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     target.registerUndo(action: .addText(annotation))
                 }
             }
-        case .moveText(let index, let oldPosition, let newPosition):
+        case .moveText(let id, let oldPosition, let newPosition):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if index < target.textAnnotations.count {
+                    if let index = target.textAnnotations.firstIndex(where: { $0.id == id }) {
                         target.textAnnotations[index].position = oldPosition
-                        target.registerUndo(action: .moveText(index, newPosition, oldPosition))
+                        target.registerUndo(action: .moveText(id, newPosition, oldPosition))
                     }
                 }
             }
@@ -684,39 +692,34 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     target.registerUndo(action: .resizeText(to, from))
                 }
             }
-        case .moveArrow(let index, let fromStart, let fromEnd, let toStart, let toEnd):
+        case .moveArrow(let id, let fromStart, let fromEnd, let toStart, let toEnd):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if index < target.arrows.count {
+                    if let index = target.arrows.firstIndex(where: { $0.id == id }) {
                         target.arrows[index].startPoint = fromStart
                         target.arrows[index].endPoint = fromEnd
-                        target.registerUndo(action: .moveArrow(index, toStart, toEnd, fromStart, fromEnd))
+                        target.registerUndo(action: .moveArrow(id, toStart, toEnd, fromStart, fromEnd))
                     }
                 }
             }
-        case .moveLine(let index, let fromStart, let fromEnd, let toStart, let toEnd):
+        case .moveLine(let id, let fromStart, let fromEnd, let toStart, let toEnd):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if index < target.lines.count {
+                    if let index = target.lines.firstIndex(where: { $0.id == id }) {
                         target.lines[index].startPoint = fromStart
                         target.lines[index].endPoint = fromEnd
-                        target.registerUndo(action: .moveLine(index, toStart, toEnd, fromStart, fromEnd))
+                        target.registerUndo(action: .moveLine(id, toStart, toEnd, fromStart, fromEnd))
                     }
                 }
             }
-        case .moveRectangle(let storedIndex, let fromStart, let fromEnd, let toStart, let toEnd):
+        case .moveRectangle(let id, let fromStart, let fromEnd, let toStart, let toEnd):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    // Fade Mode compaction can shift indices, so confirm the rectangle is still
-                    // where the move left it rather than moving whatever now sits at the index.
-                    let isMovedRectangle = { (rect: Rectangle) in rect.startPoint == toStart && rect.endPoint == toEnd }
-                    let index = storedIndex < target.rectangles.count && isMovedRectangle(target.rectangles[storedIndex])
-                        ? storedIndex : target.rectangles.lastIndex(where: isMovedRectangle)
-                    if let index {
+                    if let index = target.rectangles.firstIndex(where: { $0.id == id }) {
                         target.rectangles[index].startPoint = fromStart
                         target.rectangles[index].endPoint = fromEnd
                         target.rectangles[index].sample = nil
-                        target.registerUndo(action: .moveRectangle(index, toStart, toEnd, fromStart, fromEnd))
+                        target.registerUndo(action: .moveRectangle(id, toStart, toEnd, fromStart, fromEnd))
                     }
                 }
             }
@@ -731,42 +734,42 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     }
                 }
             }
-        case .movePath(let index, let delta):
+        case .movePath(let id, let delta):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if index < target.paths.count {
+                    if let index = target.paths.firstIndex(where: { $0.id == id }) {
                         // Undo: move back by negative delta
                         Self.translate(&target.paths[index], by: NSPoint(x: -delta.x, y: -delta.y))
                         target.rebuildPathGeometry(&target.paths[index])
-                        target.registerUndo(action: .movePath(index, NSPoint(x: -delta.x, y: -delta.y)))
+                        target.registerUndo(action: .movePath(id, NSPoint(x: -delta.x, y: -delta.y)))
                     }
                 }
             }
-        case .moveHighlight(let index, let delta):
+        case .moveHighlight(let id, let delta):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if index < target.highlightPaths.count {
+                    if let index = target.highlightPaths.firstIndex(where: { $0.id == id }) {
                         // Undo: move back by negative delta
                         Self.translate(&target.highlightPaths[index], by: NSPoint(x: -delta.x, y: -delta.y))
                         target.rebuildPathGeometry(&target.highlightPaths[index])
-                        target.registerUndo(action: .moveHighlight(index, NSPoint(x: -delta.x, y: -delta.y)))
+                        target.registerUndo(action: .moveHighlight(id, NSPoint(x: -delta.x, y: -delta.y)))
                     }
                 }
             }
-        case .moveCounter(let index, let from, let to):
+        case .moveCounter(let id, let from, let to):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if index < target.counterAnnotations.count {
+                    if let index = target.counterAnnotations.firstIndex(where: { $0.id == id }) {
                         target.counterAnnotations[index].position = from
-                        target.registerUndo(action: .moveCounter(index, to, from))
+                        target.registerUndo(action: .moveCounter(id, to, from))
                     }
                 }
             }
         case .addCounter(let counter):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
-                    if !target.counterAnnotations.isEmpty {
-                        target.counterAnnotations.removeLast()
+                    if let index = target.counterAnnotations.lastIndex(where: { $0.id == counter.id }) {
+                        target.counterAnnotations.remove(at: index)
                         target.nextCounterNumber = max(1, target.nextCounterNumber - 1)
                         target.registerUndo(action: .removeCounter(counter))
                     }
@@ -2418,9 +2421,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
 
             if let editingIndex = editingTextAnnotationIndex {
                 if editingIndex < textAnnotations.count {
-                    registerUndo(action: .removeText(textAnnotations[editingIndex]))
+                    // One step that swaps this label back by id. A remove plus an add would
+                    // undo the add by removing the newest label and append the old text.
+                    registerUndo(action: .resizeText(textAnnotations[editingIndex], finalAnnotation))
                     textAnnotations[editingIndex] = finalAnnotation
-                    registerUndo(action: .addText(finalAnnotation))
                     lastCommittedTextIndex = editingIndex
                 }
                 editingTextAnnotationIndex = nil
@@ -3366,18 +3370,18 @@ class OverlayView: NSView, NSTextFieldDelegate {
         switch object {
         case .arrow(let index):
             if let oldPositions = oldPos as? (NSPoint, NSPoint),
-               let newPositions = newPos as? (NSPoint, NSPoint) {
-                registerUndo(action: .moveArrow(index, oldPositions.0, oldPositions.1, newPositions.0, newPositions.1))
+               let newPositions = newPos as? (NSPoint, NSPoint), arrows.indices.contains(index) {
+                registerUndo(action: .moveArrow(arrows[index].id, oldPositions.0, oldPositions.1, newPositions.0, newPositions.1))
             }
         case .line(let index):
             if let oldPositions = oldPos as? (NSPoint, NSPoint),
-               let newPositions = newPos as? (NSPoint, NSPoint) {
-                registerUndo(action: .moveLine(index, oldPositions.0, oldPositions.1, newPositions.0, newPositions.1))
+               let newPositions = newPos as? (NSPoint, NSPoint), lines.indices.contains(index) {
+                registerUndo(action: .moveLine(lines[index].id, oldPositions.0, oldPositions.1, newPositions.0, newPositions.1))
             }
         case .rectangle(let index):
             if let oldPositions = oldPos as? (NSPoint, NSPoint),
-               let newPositions = newPos as? (NSPoint, NSPoint) {
-                registerUndo(action: .moveRectangle(index, oldPositions.0, oldPositions.1, newPositions.0, newPositions.1))
+               let newPositions = newPos as? (NSPoint, NSPoint), rectangles.indices.contains(index) {
+                registerUndo(action: .moveRectangle(rectangles[index].id, oldPositions.0, oldPositions.1, newPositions.0, newPositions.1))
             }
         case .circle(let index):
             if let oldPositions = oldPos as? (NSPoint, NSPoint),
@@ -3387,33 +3391,33 @@ class OverlayView: NSView, NSTextFieldDelegate {
             }
         case .text(let index):
             if let oldPosition = oldPos as? NSPoint,
-               let newPosition = newPos as? NSPoint {
-                registerUndo(action: .moveText(index, oldPosition, newPosition))
+               let newPosition = newPos as? NSPoint, textAnnotations.indices.contains(index) {
+                registerUndo(action: .moveText(textAnnotations[index].id, oldPosition, newPosition))
             }
         case .counter(let index):
             if let oldPosition = oldPos as? NSPoint,
-               let newPosition = newPos as? NSPoint {
-                registerUndo(action: .moveCounter(index, oldPosition, newPosition))
+               let newPosition = newPos as? NSPoint, counterAnnotations.indices.contains(index) {
+                registerUndo(action: .moveCounter(counterAnnotations[index].id, oldPosition, newPosition))
             }
         case .path(let index):
             if let oldPoints = oldPos as? [NSPoint],
                let newPoints = newPos as? [NSPoint],
-               oldPoints.count == newPoints.count && oldPoints.count > 0 {
+               oldPoints.count == newPoints.count && oldPoints.count > 0, paths.indices.contains(index) {
                 let delta = NSPoint(
                     x: newPoints[0].x - oldPoints[0].x,
                     y: newPoints[0].y - oldPoints[0].y
                 )
-                registerUndo(action: .movePath(index, delta))
+                registerUndo(action: .movePath(paths[index].id, delta))
             }
         case .highlight(let index):
             if let oldPoints = oldPos as? [NSPoint],
                let newPoints = newPos as? [NSPoint],
-               oldPoints.count == newPoints.count && oldPoints.count > 0 {
+               oldPoints.count == newPoints.count && oldPoints.count > 0, highlightPaths.indices.contains(index) {
                 let delta = NSPoint(
                     x: newPoints[0].x - oldPoints[0].x,
                     y: newPoints[0].y - oldPoints[0].y
                 )
-                registerUndo(action: .moveHighlight(index, delta))
+                registerUndo(action: .moveHighlight(highlightPaths[index].id, delta))
             }
         case .none:
             break
