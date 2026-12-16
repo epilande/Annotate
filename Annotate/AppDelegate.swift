@@ -373,18 +373,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     @objc func screenParametersChanged() {
-        // Remove windows for screens that no longer exist. Dropping them from the dictionary is
-        // not enough: the toolbar is a child window of its own, and only `close()` tears it down.
-        let overlays = ScreenWindows.reconcile(
-            overlayWindows, with: NSScreen.screens, displayID: \.displayID)
-        overlayWindows = overlays.kept
-        overlays.removed.forEach { $0.close() }
-
-        // A resolution, scaling, or arrangement change moves or resizes a display without
-        // replacing it, so each kept overlay is fitted to its display's frame again.
-        for (screen, overlayWindow) in overlayWindows where overlayWindow.frame != screen.frame {
-            overlayWindow.setFrame(screen.frame, display: true)
-        }
+        // Close overlays for displays that are gone. Dropping them from the dictionary is not
+        // enough: the toolbar is a child window of its own, and only `close()` tears it down.
+        fitWindowsToCurrentScreens(&overlayWindows).forEach { $0.close() }
 
         // Add new overlays for newly added screens
         for screen in NSScreen.screens {
@@ -406,6 +397,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
         updateCursorHighlightWindowsForScreenChange()
         CursorHighlightManager.shared.overlayVisibilityChanged()
+    }
+
+    /// Re-keys `windows` by the screens AppKit lists now and fits each kept window to its
+    /// screen's current frame, since a resolution, scaling, or arrangement change moves or
+    /// resizes a display without replacing its window. Returns the windows whose display is
+    /// gone, already dropped from `windows`, for the caller to tear down.
+    func fitWindowsToCurrentScreens<Window: NSWindow>(_ windows: inout [NSScreen: Window]) -> [Window] {
+        let screens = NSScreen.screens
+        let reconciled = ScreenWindows.reconcile(windows, with: screens, displayID: \.displayID)
+        windows = reconciled.kept
+        for screen in screens {
+            if let window = windows[screen], window.frame != screen.frame {
+                window.setFrame(screen.frame, display: true)
+            }
+        }
+        return reconciled.removed
     }
 
     /// Tests set this because XCTest can't move the pointer.
@@ -1384,18 +1391,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     func updateCursorHighlightWindowsForScreenChange() {
-        // Remove windows for disconnected screens
-        let effects = ScreenWindows.reconcile(
-            cursorHighlightWindows, with: NSScreen.screens, displayID: \.displayID)
-        cursorHighlightWindows = effects.kept
-        for window in effects.removed {
+        // Stop and hide the windows for displays that are gone.
+        for window in fitWindowsToCurrentScreens(&cursorHighlightWindows) {
             window.stopAnimationLoop()
             window.orderOut(nil)
-        }
-
-        // Fit the remaining windows to their display's current frame.
-        for (screen, window) in cursorHighlightWindows where window.frame != screen.frame {
-            window.setFrame(screen.frame, display: true)
         }
 
         // Add windows for newly connected screens

@@ -11,6 +11,17 @@ final class ScreenWindowsTests: XCTestCase {
         let displayID: CGDirectDisplayID?
     }
 
+    /// Stands in for `NSScreen` on macOS 27, whose equality and hash compare only the display ID.
+    /// AppKit can hand back a new object for a display with a new frame, and that object is equal
+    /// to the old one.
+    private struct DisplayEqualScreen: Hashable {
+        let displayID: CGDirectDisplayID?
+        let frame: CGRect
+
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.displayID == rhs.displayID }
+        func hash(into hasher: inout Hasher) { hasher.combine(displayID) }
+    }
+
     private func reconcile(_ windows: [Screen: String], with screens: [Screen])
         -> (kept: [Screen: String], removed: [String])
     {
@@ -74,6 +85,31 @@ final class ScreenWindowsTests: XCTestCase {
         let result = reconcile([current: "a", stale: "b"], with: [current])
 
         XCTAssertEqual(result.kept, [current: "a"])
+        XCTAssertEqual(result.removed, ["b"])
+    }
+
+    /// The kept key has to be the screen AppKit lists now, since its frame is the one a window is
+    /// fitted to.
+    func testKeptWindowIsKeyedByTheListedScreenWhenScreensCompareByDisplayID() throws {
+        let before = DisplayEqualScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        let after = DisplayEqualScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900))
+
+        let result = ScreenWindows.reconcile([before: "a"], with: [after], displayID: \.displayID)
+
+        let (screen, window) = try XCTUnwrap(result.kept.first)
+        XCTAssertEqual(result.kept.count, 1)
+        XCTAssertEqual(window, "a")
+        XCTAssertEqual(screen.frame, after.frame)
+        XCTAssertEqual(result.removed, [])
+    }
+
+    func testRemovesWindowsWhoseDisplayIsGoneWhenScreensCompareByDisplayID() {
+        let main = DisplayEqualScreen(displayID: 1, frame: .zero)
+        let side = DisplayEqualScreen(displayID: 2, frame: .zero)
+
+        let result = ScreenWindows.reconcile([main: "a", side: "b"], with: [main], displayID: \.displayID)
+
+        XCTAssertEqual(result.kept, [main: "a"])
         XCTAssertEqual(result.removed, ["b"])
     }
 }

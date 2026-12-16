@@ -403,7 +403,7 @@ final class AppDelegateTests: XCTestCase, Sendable {
         XCTAssertEqual(appDelegate.overlayWindows.count, NSScreen.screens.count)
     }
 
-    func testScreenChangeFitsExistingWindowsToTheirScreenAndKeepsDrawings() throws {
+    func testScreenChangeFitsExistingWindowsToTheirScreen() throws {
         let (screen, overlayWindow) = try XCTUnwrap(appDelegate.overlayWindows.first)
         let effectsWindow = try XCTUnwrap(appDelegate.cursorHighlightWindows[screen])
         overlayWindow.overlayView.arrows.append(TestFactory.createArrow())
@@ -412,6 +412,8 @@ final class AppDelegateTests: XCTestCase, Sendable {
         let stale = NSRect(x: screen.frame.minX, y: screen.frame.minY, width: 320, height: 240)
         overlayWindow.setFrame(stale, display: false)
         effectsWindow.setFrame(stale, display: false)
+        XCTAssertEqual(overlayWindow.overlayView.frame.size, stale.size)
+        XCTAssertEqual(overlayWindow.boardView.frame.size, stale.size)
 
         appDelegate.screenParametersChanged()
 

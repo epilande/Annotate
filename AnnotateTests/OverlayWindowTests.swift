@@ -71,6 +71,38 @@ final class OverlayWindowTests: XCTestCase, Sendable {
         XCTAssertEqual(picker.frame, window.overlayView.bounds)
     }
 
+    /// Drawings keep their view coordinates, which AppKit measures from the bottom-left corner,
+    /// so a display change that lowers the top edge leaves them in place at the bottom left.
+    func testDrawingsStayAnchoredBottomLeftWhenTheWindowShrinks() {
+        window.overlayView.arrows.append(
+            TestFactory.createArrow(
+                start: NSPoint(x: 20, y: 20), end: NSPoint(x: 80, y: 80), color: .red, lineWidth: 6))
+        let corner = NSRect(x: 0, y: 0, width: 100, height: 100)
+
+        window.setFrame(NSRect(x: 0, y: 0, width: 400, height: 300), display: false)
+
+        let view = window.overlayView!
+        XCTAssertGreaterThan(paintedPixelCount(of: view, in: corner), 0)
+        XCTAssertEqual(paintedPixelCount(of: view, in: corner.offsetBy(dx: 0, dy: view.bounds.height - 100)), 0)
+    }
+
+    /// Counts the pixels with any paint in `rect`, given in the view's bottom-left coordinates.
+    private func paintedPixelCount(of view: NSView, in rect: NSRect) -> Int {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return -1 }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsHigh) / view.bounds.height
+        var count = 0
+        for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
+            for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
+                // Bitmap rows run top to bottom.
+                if let color = rep.colorAt(x: x, y: rep.pixelsHigh - 1 - y), color.alphaComponent > 0.1 {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
     func testWindowLevelConfiguration() {
         let menuLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
         let statusLevel = Int(CGWindowLevelForKey(.statusWindow))
