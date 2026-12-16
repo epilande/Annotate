@@ -48,6 +48,15 @@ struct DisplayInfo: Equatable, Sendable {
         guard let id = screen.displayID else { return nil }
         self.init(id: id, frame: screen.frame, scale: screen.backingScaleFactor)
     }
+
+    /// This display as `screens` lists it now, or itself when the display is gone. A resolution
+    /// or scaling change can come while Capture Area is open, and the picker grows or shrinks
+    /// with its overlay, so a pick has to be measured against the display's current frame and
+    /// scale rather than the ones it had when the picker opened.
+    @MainActor
+    func current(in screens: [NSScreen] = NSScreen.screens) -> DisplayInfo {
+        screens.lazy.compactMap(DisplayInfo.init(screen:)).first { $0.id == id } ?? self
+    }
 }
 
 /// Where a capture's screen pixels come from. Implementations must never prompt for Screen

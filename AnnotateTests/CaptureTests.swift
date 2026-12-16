@@ -188,6 +188,22 @@ final class CaptureTests: XCTestCase {
 
     // MARK: - Composite
 
+    /// Capture Area measures a pick against the display's frame and scale at pick time, so a
+    /// resolution change while the picker is open can't crop with the old ones.
+    func testCurrentDisplayInfoReadsTheListedScreen() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let live = try XCTUnwrap(DisplayInfo(screen: screen))
+        let stale = DisplayInfo(id: live.id, frame: CGRect(x: 0, y: 0, width: 13, height: 7), scale: 5)
+
+        XCTAssertEqual(stale.current(), live)
+    }
+
+    func testCurrentDisplayInfoKeepsItselfWhenTheDisplayIsGone() {
+        let gone = DisplayInfo(id: 7, frame: CGRect(x: 0, y: 0, width: 13, height: 7), scale: 5)
+
+        XCTAssertEqual(gone.current(in: []), gone)
+    }
+
     func testCompositeKeepsSnapshotUprightAtScaleOneAndTwo() throws {
         for scale in [CGFloat(1), 2] {
             let info = display(scale: scale)
