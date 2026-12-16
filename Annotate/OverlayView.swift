@@ -672,7 +672,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     target.registerUndo(action: .addText(annotation))
                 }
             }
-        case .moveText(let id, let oldPosition, let newPosition):
+        case let .moveText(id, oldPosition, newPosition):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
                     if let index = target.textAnnotations.firstIndex(where: { $0.id == id }) {
@@ -692,7 +692,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     target.registerUndo(action: .resizeText(to, from))
                 }
             }
-        case .moveArrow(let id, let fromStart, let fromEnd, let toStart, let toEnd):
+        case let .moveArrow(id, fromStart, fromEnd, toStart, toEnd):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
                     if let index = target.arrows.firstIndex(where: { $0.id == id }) {
@@ -702,7 +702,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     }
                 }
             }
-        case .moveLine(let id, let fromStart, let fromEnd, let toStart, let toEnd):
+        case let .moveLine(id, fromStart, fromEnd, toStart, toEnd):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
                     if let index = target.lines.firstIndex(where: { $0.id == id }) {
@@ -712,7 +712,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     }
                 }
             }
-        case .moveRectangle(let id, let fromStart, let fromEnd, let toStart, let toEnd):
+        case let .moveRectangle(id, fromStart, fromEnd, toStart, toEnd):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
                     if let index = target.rectangles.firstIndex(where: { $0.id == id }) {
@@ -734,7 +734,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     }
                 }
             }
-        case .movePath(let id, let delta):
+        case let .movePath(id, delta):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
                     if let index = target.paths.firstIndex(where: { $0.id == id }) {
@@ -745,7 +745,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     }
                 }
             }
-        case .moveHighlight(let id, let delta):
+        case let .moveHighlight(id, delta):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
                     if let index = target.highlightPaths.firstIndex(where: { $0.id == id }) {
@@ -756,7 +756,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
                     }
                 }
             }
-        case .moveCounter(let id, let from, let to):
+        case let .moveCounter(id, from, to):
             manager?.registerUndo(withTarget: self) { target in
                 MainActor.assumeIsolated {
                     if let index = target.counterAnnotations.firstIndex(where: { $0.id == id }) {
@@ -3402,7 +3402,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
         case .path(let index):
             if let oldPoints = oldPos as? [NSPoint],
                let newPoints = newPos as? [NSPoint],
-               oldPoints.count == newPoints.count && oldPoints.count > 0, paths.indices.contains(index) {
+               oldPoints.count == newPoints.count && !oldPoints.isEmpty, paths.indices.contains(index) {
                 let delta = NSPoint(
                     x: newPoints[0].x - oldPoints[0].x,
                     y: newPoints[0].y - oldPoints[0].y
@@ -3412,7 +3412,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
         case .highlight(let index):
             if let oldPoints = oldPos as? [NSPoint],
                let newPoints = newPos as? [NSPoint],
-               oldPoints.count == newPoints.count && oldPoints.count > 0, highlightPaths.indices.contains(index) {
+               oldPoints.count == newPoints.count && !oldPoints.isEmpty, highlightPaths.indices.contains(index) {
                 let delta = NSPoint(
                     x: newPoints[0].x - oldPoints[0].x,
                     y: newPoints[0].y - oldPoints[0].y

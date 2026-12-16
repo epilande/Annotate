@@ -71,7 +71,7 @@ final class DrawingActionTests: XCTestCase {
 
         let action = DrawingAction.moveText(id, oldPosition, newPosition)
 
-        if case .moveText(let actionId, let actionOld, let actionNew) = action {
+        if case let .moveText(actionId, actionOld, actionNew) = action {
             XCTAssertEqual(actionId, id)
             XCTAssertEqual(actionOld, oldPosition)
             XCTAssertEqual(actionNew, newPosition)

@@ -11,21 +11,23 @@ final class UndoIdentityTests: XCTestCase {
     var window: TestWindow!
     var undoManager: UndoManager!
 
-    nonisolated override func setUp() {
+    override nonisolated func setUp() {
         super.setUp()
         MainActor.assumeIsolated {
             overlayView = OverlayView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
             overlayView.fadeMode = false
             window = TestWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless],
-                backing: .buffered, defer: false)
+                contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false)
             window.contentView = overlayView
             undoManager = window.undoManager!
             undoManager.groupsByEvent = false
         }
     }
 
-    nonisolated override func tearDown() {
+    override nonisolated func tearDown() {
         MainActor.assumeIsolated {
             overlayView.activeTextField?.removeFromSuperview()
             overlayView = nil
@@ -64,7 +66,9 @@ final class UndoIdentityTests: XCTestCase {
                 TimedPoint(point: NSPoint(x: x, y: 300), timestamp: 0),
                 TimedPoint(point: NSPoint(x: x + 40, y: 320), timestamp: 1),
             ],
-            color: .red, lineWidth: 2, creationTime: 1)
+            color: .red,
+            lineWidth: 2,
+            creationTime: 1)
     }
 
     // MARK: - Label edits
@@ -78,8 +82,10 @@ final class UndoIdentityTests: XCTestCase {
         let edited = overlayView.textAnnotations
 
         undoManager.undo()
-        XCTAssertEqual(overlayView.textAnnotations.map(\.text), ["Alpha", "Bravo", "Charlie"],
-                       "Undo restores the edited label and leaves the newest one alone")
+        XCTAssertEqual(
+            overlayView.textAnnotations.map(\.text),
+            ["Alpha", "Bravo", "Charlie"],
+            "Undo restores the edited label and leaves the newest one alone")
         XCTAssertEqual(overlayView.textAnnotations, original)
         XCTAssertEqual(overlayView.textAnnotations.map(\.id), original.map(\.id))
 
