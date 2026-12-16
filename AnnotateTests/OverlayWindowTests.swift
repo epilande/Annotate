@@ -50,6 +50,27 @@ final class OverlayWindowTests: XCTestCase, Sendable {
         XCTAssertFalse(window.overlayView.wantsLayer)
     }
 
+    /// A display change re-frames the overlay; the canvas, the board, and an open Capture Area
+    /// picker have to follow it, or they stay at the old size.
+    func testCanvasBoardAndRegionPickerFollowAWindowResize() throws {
+        XCTAssertTrue(window.beginRegionPicker { _ in })
+        let picker = try XCTUnwrap(window.regionPicker)
+
+        let resized = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        window.setFrame(resized, display: false)
+
+        XCTAssertEqual(window.overlayView.frame, NSRect(origin: .zero, size: resized.size))
+        XCTAssertEqual(window.boardView.frame, NSRect(origin: .zero, size: resized.size))
+        XCTAssertEqual(picker.frame, window.overlayView.bounds)
+
+        let shrunk = NSRect(x: 0, y: 0, width: 640, height: 480)
+        window.setFrame(shrunk, display: false)
+
+        XCTAssertEqual(window.overlayView.frame.size, shrunk.size)
+        XCTAssertEqual(window.boardView.frame.size, shrunk.size)
+        XCTAssertEqual(picker.frame, window.overlayView.bounds)
+    }
+
     func testWindowLevelConfiguration() {
         let menuLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
         let statusLevel = Int(CGWindowLevelForKey(.statusWindow))

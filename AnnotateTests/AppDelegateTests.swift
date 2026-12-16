@@ -403,6 +403,28 @@ final class AppDelegateTests: XCTestCase, Sendable {
         XCTAssertEqual(appDelegate.overlayWindows.count, NSScreen.screens.count)
     }
 
+    func testScreenChangeFitsExistingWindowsToTheirScreenAndKeepsDrawings() throws {
+        let (screen, overlayWindow) = try XCTUnwrap(appDelegate.overlayWindows.first)
+        let effectsWindow = try XCTUnwrap(appDelegate.cursorHighlightWindows[screen])
+        overlayWindow.overlayView.arrows.append(TestFactory.createArrow())
+
+        // The frames the windows had before the display changed.
+        let stale = NSRect(x: screen.frame.minX, y: screen.frame.minY, width: 320, height: 240)
+        overlayWindow.setFrame(stale, display: false)
+        effectsWindow.setFrame(stale, display: false)
+
+        appDelegate.screenParametersChanged()
+
+        XCTAssertTrue(appDelegate.overlayWindows[screen] === overlayWindow)
+        XCTAssertTrue(appDelegate.cursorHighlightWindows[screen] === effectsWindow)
+        XCTAssertEqual(overlayWindow.frame, screen.frame)
+        XCTAssertEqual(overlayWindow.overlayView.frame.size, screen.frame.size)
+        XCTAssertEqual(overlayWindow.boardView.frame.size, screen.frame.size)
+        XCTAssertEqual(effectsWindow.frame, screen.frame)
+        XCTAssertEqual(effectsWindow.highlightView.frame.size, screen.frame.size)
+        XCTAssertEqual(overlayWindow.overlayView.arrows.count, 1)
+    }
+
     func testToolSwitching() throws {
         appDelegate.enablePenMode(NSMenuItem())
         for window in appDelegate.overlayWindows.values {

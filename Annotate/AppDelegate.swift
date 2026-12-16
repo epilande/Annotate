@@ -375,13 +375,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     @objc func screenParametersChanged() {
         // Remove windows for screens that no longer exist. Dropping them from the dictionary is
         // not enough: the toolbar is a child window of its own, and only `close()` tears it down.
-        let removedWindows = overlayWindows.filter { screen, _ in
-            !NSScreen.screens.contains(screen)
-        }.values
-        overlayWindows = overlayWindows.filter { screen, _ in
-            NSScreen.screens.contains(screen)
+        let overlays = ScreenWindows.reconcile(
+            overlayWindows, with: NSScreen.screens, displayID: \.displayID)
+        overlayWindows = overlays.kept
+        overlays.removed.forEach { $0.close() }
+
+        // A resolution, scaling, or arrangement change moves or resizes a display without
+        // replacing it, so each kept overlay is fitted to its display's frame again.
+        for (screen, overlayWindow) in overlayWindows where overlayWindow.frame != screen.frame {
+            overlayWindow.setFrame(screen.frame, display: true)
         }
-        removedWindows.forEach { $0.close() }
 
         // Add new overlays for newly added screens
         for screen in NSScreen.screens {
@@ -1382,13 +1385,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
     func updateCursorHighlightWindowsForScreenChange() {
         // Remove windows for disconnected screens
-        cursorHighlightWindows = cursorHighlightWindows.filter { screen, window in
-            let exists = NSScreen.screens.contains(screen)
-            if !exists {
-                window.stopAnimationLoop()
-                window.orderOut(nil)
-            }
-            return exists
+        let effects = ScreenWindows.reconcile(
+            cursorHighlightWindows, with: NSScreen.screens, displayID: \.displayID)
+        cursorHighlightWindows = effects.kept
+        for window in effects.removed {
+            window.stopAnimationLoop()
+            window.orderOut(nil)
+        }
+
+        // Fit the remaining windows to their display's current frame.
+        for (screen, window) in cursorHighlightWindows where window.frame != screen.frame {
+            window.setFrame(screen.frame, display: true)
         }
 
         // Add windows for newly connected screens
