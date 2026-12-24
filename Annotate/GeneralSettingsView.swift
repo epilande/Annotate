@@ -22,6 +22,8 @@ struct GeneralSettingsView: View {
     private var selectAfterPlacingText: Bool
     @AppStorage(.defaultTool)
     private var defaultToolOption: DefaultToolOption
+    @AppStorage(.fadeMode)
+    private var fadeMode: Bool
     @AppStorage(.fadeDelay)
     private var fadeDelay: Double
     @AppStorage(.urlCommandsEnabled)
@@ -165,6 +167,24 @@ struct GeneralSettingsView: View {
             }
 
             Section {
+                // Sets through AppDelegate rather than `.onChange`, which would also fire, and
+                // show the HUD a second time, when the overlay or a link toggles fade.
+                Toggle(
+                    isOn: Binding(
+                        get: { fadeMode },
+                        set: { enabled in
+                            if let appDelegate = AppDelegate.shared {
+                                appDelegate.setFadeMode(enabled)
+                            } else {
+                                fadeMode = enabled
+                            }
+                        }
+                    )
+                ) {
+                    Text("Fade Mode")
+                    Text("Fade annotations out after the delay. Off keeps them on screen until cleared")
+                }
+
                 SettingsSliderRow(
                     title: "Fade Delay",
                     value: $fadeDelay,
@@ -173,6 +193,7 @@ struct GeneralSettingsView: View {
                     valueText: fadeDelayLabel,
                     boundsText: fadeDelayLabel
                 )
+                .disabled(!fadeMode)
                 .onChange(of: fadeDelay) { _, _ in
                     AppDelegate.shared?.applyFadeDelay()
                 }
@@ -181,7 +202,7 @@ struct GeneralSettingsView: View {
                     icon: "timer",
                     color: .purple,
                     title: "Fade Mode",
-                    subtitle: "How long annotations stay at full opacity before fading out"
+                    subtitle: "Whether annotations fade out, and how long they stay at full opacity first"
                 )
             }
         }
