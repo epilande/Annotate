@@ -1311,7 +1311,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {
-            window.startAnimationLoop()
+            window.startEffects()
         }
     }
 
@@ -1331,10 +1331,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             if shouldUpdateHoldRing { window.highlightView.updateHoldRingPosition() }
         }
 
+        // A drag can carry the hold ring onto a display whose window is out.
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {
-            window.startAnimationLoop()
+            window.startEffects()
         }
     }
 
@@ -1344,14 +1345,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         guard manager.isActive else { return }
 
         manager.isMouseDown = true
+        manager.pressedButtonNumber = event.buttonNumber
         manager.mouseDownTime = CACurrentMediaTime()
         manager.cursorPosition = NSEvent.mouseLocation
 
+        // The window is out between clicks, so this orders it in.
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {
             window.highlightView.updateHoldRingPosition()
-            window.startAnimationLoop()
+            window.startEffects()
         }
     }
 
@@ -1364,15 +1367,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             return
         }
 
-        manager.startReleaseAnimation()
-        manager.isMouseDown = false
+        // Stale-press recovery may already have ended this press with its ripple; starting
+        // another would restart it.
+        guard manager.isMouseDown else { return }
+        manager.releasePress()
 
         cursorHighlightWindows.values.forEach { $0.highlightView.updateHoldRingPosition() }
 
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {
-            window.startAnimationLoop()
+            window.startEffects()
         }
     }
 

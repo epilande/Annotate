@@ -86,7 +86,12 @@ class CursorHighlightWindow: NSPanel {
     /// visible, plus one extra frame after it turns off so its layer opacity can be zeroed.
     @objc private func updateAnimation(_: CADisplayLink) {
         let manager = CursorHighlightManager.shared
-        manager.refreshCursorPosition()
+        manager.refreshCursorPosition(location: manager.pointerLocation())
+        if manager.clearStalePress() {
+            // The ring may have been painted before any frame marked it shown, so the
+            // transition below would skip it. The ripple that replaced it is drawn below.
+            highlightView.updateHoldRingPosition()
+        }
 
         // Only call update functions for active features (or when transitioning to inactive to hide)
         let showingSpotlight = manager.shouldShowCursorHighlight
@@ -122,38 +127,74 @@ class CursorHighlightWindow: NSPanel {
         }
         wasShowingActiveCursor = showingActiveCursor
 
-        if !manager.needsAnimationLoop {
+        // Nothing left to draw on this display, such as a finished ripple or a drag that
+        // carried the ring to another display: the window goes now, whatever the other
+        // displays are still drawing. It is cleared first so the next click doesn't show a
+        // stale ring. Capture Area's picker keeps it in, as in `updateVisibility()`.
+        if !isNeeded && !manager.isRegionPickerOpenOnAnyScreen {
+            stopAnimationLoop()
+            updateLayers()
+            orderOut(nil)
+            // The press moved to another display with no mouse event to order that display's
+            // window in, such as a pointer warp. Hand it off, so the ring follows and an
+            // animation frame keeps running stale-press recovery.
+            if manager.isMouseDown {
+                NotificationCenter.default.post(name: .cursorHighlightNeedsUpdate, object: nil)
+            }
+        } else if !manager.needsAnimationLoop {
             stopAnimationLoop()
         }
     }
 
     // MARK: - Visibility
 
-    /// Orders the window in or out based on which effects are enabled, applying
-    /// the current spotlight/dimming/active cursor state immediately rather than waiting for a frame.
+    /// Whether this window has something to draw, or must stay in. See
+    /// `CursorHighlightManager.needsCursorWindow(onScreenFrame:)`. The window's frame is its screen's.
+    var isNeeded: Bool {
+        CursorHighlightManager.shared.needsCursorWindow(onScreenFrame: frame)
+    }
+
+    /// Orders the window in or out based on what the effects need to draw right now, applying
+    /// the current state of every layer immediately rather than waiting for a frame.
     func updateVisibility() {
         let manager = CursorHighlightManager.shared
 
-        // Apply the current show/hide state immediately. CADisplayLink may not
-        // fire until the next click, so toggling spotlight off cannot wait for a frame.
-        highlightView.updateSpotlightPosition()
-        highlightView.updateDimming()
-        highlightView.updateHoldRingPosition()
-        highlightView.updateActiveCursor()
-
-        let isNeeded = manager.isActive || manager.cursorHighlightAvailable
-            || manager.shouldShowActiveCursorOnAnyScreen()
         // AppKit sets the arrow when the pointer leaves one of the app's windows, this
         // click-through one included, and ordering it out from under the pointer counts. While
         // Capture Area's picker is open nothing would put the crosshair back, so a window that
         // is in stays in until the picker closes. One that is out stays out, or closing the
         // picker would order it out again and replace the tool's cursor.
         if isNeeded || (isVisible && manager.isRegionPickerOpenOnAnyScreen) {
+            // Order in before the display link starts, since the link only ticks for a window
+            // on screen. The window was cleared when it went out, so ordering it in first shows
+            // nothing stale, and the layers below land in the same commit.
             orderFront(nil)
+            updateLayers()
             startAnimationLoop()
         } else {
+            updateLayers()
             orderOut(nil)
             stopAnimationLoop()
         }
+    }
+
+    /// Starts drawing an effect that just began, such as a click, ordering the window in first
+    /// if it was out because nothing was drawing.
+    func startEffects() {
+        if isVisible {
+            startAnimationLoop()
+        } else if isNeeded {
+            updateVisibility()
+        }
+    }
+
+    /// Applies the current show/hide state of every effect. CADisplayLink may not fire until
+    /// the next click, so turning an effect off cannot wait for a frame.
+    private func updateLayers() {
+        highlightView.updateSpotlightPosition()
+        highlightView.updateDimming()
+        highlightView.updateHoldRingPosition()
+        highlightView.updateReleaseAnimation()
+        highlightView.updateActiveCursor()
     }
 }
