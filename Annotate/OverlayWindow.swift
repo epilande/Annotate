@@ -1760,7 +1760,8 @@ class OverlayWindow: NSPanel {
                 let newPosition = overlayView.textAnnotations[draggedIndex].position
                 if newPosition != oldPosition {
                     overlayView.registerUndo(
-                        action: .moveText(draggedIndex, oldPosition, newPosition))
+                        action: .moveText(
+                            overlayView.textAnnotations[draggedIndex].id, oldPosition, newPosition))
                 }
             }
             overlayView.draggedTextAnnotationIndex = nil
