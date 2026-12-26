@@ -173,10 +173,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         setupStatusBarItem()
         setupOverlayWindows()
 
-        let persistedFadeMode = settings[.fadeMode]
-        overlayWindows.values.forEach { $0.overlayView.fadeMode = persistedFadeMode }
-        applyFadeDelay()
-
         let shouldStartInAlwaysOnMode = settings[.alwaysOnMode]
         if shouldStartInAlwaysOnMode {
             DispatchQueue.main.async {
@@ -386,14 +382,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         // Add new overlays for newly added screens
         for screen in NSScreen.screens {
             if overlayWindows[screen] == nil {
-                let overlayWindow = OverlayWindow(
-                    contentRect: screen.frame,
-                    styleMask: .borderless,
-                    backing: .buffered,
-                    defer: false
-                )
-                overlayWindow.currentColor = currentColor
-
+                let overlayWindow = makeOverlayWindow(for: screen)
                 overlayWindow.overlayView.currentLineWidth = settings[.lineWidth]
                 overlayWindow.overlayView.currentTool = settings[.lastUsedTool]
 
@@ -415,20 +404,25 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
     func setupOverlayWindows() {
         for screen in NSScreen.screens {
-            // Convert screen coordinates to global coordinates
-            let globalFrame = screen.frame
-
-            let overlayWindow = OverlayWindow(
-                contentRect: globalFrame,
-                styleMask: .borderless,
-                backing: .buffered,
-                defer: false
-            )
-
-            overlayWindow.setFrameOrigin(globalFrame.origin)
-            overlayWindow.currentColor = currentColor
-            overlayWindows[screen] = overlayWindow
+            overlayWindows[screen] = makeOverlayWindow(for: screen)
         }
+    }
+
+    /// A hidden overlay for `screen`, on the current color and the stored Fade Mode and Fade
+    /// Delay. Always-On never fades, so an overlay added while it is on starts in Persist and
+    /// picks the stored mode up when Always-On ends.
+    private func makeOverlayWindow(for screen: NSScreen) -> OverlayWindow {
+        let overlayWindow = OverlayWindow(
+            contentRect: screen.frame,
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        overlayWindow.setFrameOrigin(screen.frame.origin)
+        overlayWindow.currentColor = currentColor
+        overlayWindow.overlayView.fadeMode = alwaysOnMode ? false : settings[.fadeMode]
+        overlayWindow.overlayView.fadeDelay = settings[.fadeDelay]
+        return overlayWindow
     }
 
     @objc func showColorPicker(_ sender: Any?) {
@@ -1033,8 +1027,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
     @objc func toggleFadeMode(_ sender: Any?) {
         if sender is NSMenuItem && !isOverlayKeyWindow { return }
-        let isCurrentlyFadeMode = overlayWindows.values.first?.overlayView.fadeMode ?? true
-        setFadeMode(!isCurrentlyFadeMode)
+        // The stored setting, not an overlay's live mode: Always-On and a held Capture Area
+        // pick keep their overlays in Persist whatever the setting is.
+        setFadeMode(!settings[.fadeMode])
     }
 
     var fadeModeEnabled: Bool {
@@ -1045,9 +1040,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         settings[.fadeMode] = enabled
 
         // Each overlay starts or stops its own fade loop when its mode changes. Always-On never
-        // fades; its overlays pick the stored mode up when they leave it.
+        // fades, and neither does an overlay holding Always-On's Persist through a Capture Area
+        // pick; they pick the stored mode up when they leave it.
         if !alwaysOnMode {
-            overlayWindows.values.forEach { $0.overlayView.fadeMode = enabled }
+            overlayWindows.values
+                .filter { !overlaysHoldingAlwaysOnFade.contains(ObjectIdentifier($0)) }
+                .forEach { $0.overlayView.fadeMode = enabled }
         }
 
         updateFadeModeMenuItems()

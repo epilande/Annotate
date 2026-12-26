@@ -767,7 +767,7 @@ final class AppDelegateTests: XCTestCase, Sendable {
             return
         }
 
-        overlayWindow.overlayView.fadeMode = false
+        appDelegate.setFadeMode(false)
         overlayWindow.stopFadeLoop()
         overlayWindow.overlayView.arrows = [
             Arrow(
@@ -784,6 +784,136 @@ final class AppDelegateTests: XCTestCase, Sendable {
         XCTAssertTrue(overlayWindow.overlayView.fadeMode)
         XCTAssertNotNil(overlayWindow.fadeTimer)
         overlayWindow.stopFadeLoop()
+    }
+
+    /// #169: in Always-On every overlay is in Persist, so a toggle that read an overlay's live
+    /// mode could only ever turn fade on.
+    func testToggleFadeModeInAlwaysOnFlipsTheStoredSettingBothWays() throws {
+        let overlayWindow = try XCTUnwrap(appDelegate.overlayWindows.values.first)
+        appDelegate.setFadeMode(true)
+        appDelegate.toggleAlwaysOnMode()
+        defer {
+            if appDelegate.alwaysOnMode { appDelegate.toggleAlwaysOnMode() }
+            appDelegate.overlayWindows.values.forEach { $0.stopFadeLoop() }
+        }
+        // Older than any fade, so Fade Mode reaching this overlay would expire it.
+        overlayWindow.overlayView.arrows = [
+            Arrow(
+                startPoint: NSPoint(x: 0, y: 0),
+                endPoint: NSPoint(x: 10, y: 10),
+                color: .systemRed,
+                lineWidth: 3,
+                creationTime: CACurrentMediaTime() - 60
+            )
+        ]
+
+        for expected in [false, true, false, true] {
+            appDelegate.toggleFadeMode(nil)
+            XCTAssertEqual(testDefaults.settings[.fadeMode], expected)
+            XCTAssertEqual(appDelegate.statusMenuItem(.fadeMode)?.state, expected ? .on : .off)
+            for window in appDelegate.overlayWindows.values {
+                XCTAssertFalse(window.overlayView.fadeMode, "Always-On annotations must not fade")
+            }
+            XCTAssertEqual(overlayWindow.overlayView.arrows.count, 1)
+        }
+    }
+
+    func testLeavingAlwaysOnAfterTurningFadeOffKeepsItsDrawings() throws {
+        let overlayWindow = try XCTUnwrap(appDelegate.overlayWindows.values.first)
+        appDelegate.setFadeMode(true)
+        appDelegate.toggleAlwaysOnMode()
+        defer { if appDelegate.alwaysOnMode { appDelegate.toggleAlwaysOnMode() } }
+        overlayWindow.overlayView.arrows = [
+            Arrow(
+                startPoint: NSPoint(x: 0, y: 0),
+                endPoint: NSPoint(x: 10, y: 10),
+                color: .systemRed,
+                lineWidth: 3,
+                creationTime: CACurrentMediaTime() - 60
+            )
+        ]
+
+        appDelegate.toggleFadeMode(nil)
+        appDelegate.toggleAlwaysOnMode()
+
+        XCTAssertFalse(testDefaults.settings[.fadeMode])
+        for window in appDelegate.overlayWindows.values {
+            XCTAssertFalse(window.overlayView.fadeMode)
+        }
+        XCTAssertEqual(overlayWindow.overlayView.arrows.count, 1)
+    }
+
+    /// The toggle follows the stored setting even when an overlay's live mode disagrees with it,
+    /// and brings every overlay and the menu row into line.
+    func testToggleFadeModeSyncsEveryOverlayAndTheMenuWithTheStoredSetting() throws {
+        let overlayWindow = try XCTUnwrap(appDelegate.overlayWindows.values.first)
+        appDelegate.setFadeMode(false)
+        overlayWindow.overlayView.fadeMode = true
+        defer { appDelegate.overlayWindows.values.forEach { $0.stopFadeLoop() } }
+
+        for expected in [true, false, true] {
+            appDelegate.toggleFadeMode(nil)
+            XCTAssertEqual(testDefaults.settings[.fadeMode], expected)
+            XCTAssertEqual(appDelegate.fadeModeEnabled, expected)
+            XCTAssertEqual(appDelegate.statusMenuItem(.fadeMode)?.state, expected ? .on : .off)
+            for window in appDelegate.overlayWindows.values {
+                XCTAssertEqual(window.overlayView.fadeMode, expected)
+            }
+        }
+    }
+
+    /// A Capture Area pick opened from Always-On holds Persist on its overlay until it closes,
+    /// so turning fade on from Settings or a link mid-pick must not expire older drawings.
+    func testSetFadeModeLeavesAnOverlayHoldingAlwaysOnPersist() throws {
+        let overlayWindow = try XCTUnwrap(appDelegate.overlayWindows.values.first)
+        appDelegate.setFadeMode(false)
+        appDelegate.overlaysHoldingAlwaysOnFade.insert(ObjectIdentifier(overlayWindow))
+        defer {
+            appDelegate.overlaysHoldingAlwaysOnFade = []
+            appDelegate.overlayWindows.values.forEach { $0.stopFadeLoop() }
+        }
+
+        appDelegate.setFadeMode(true)
+        XCTAssertFalse(overlayWindow.overlayView.fadeMode)
+
+        appDelegate.releaseHeldAlwaysOnFade(of: overlayWindow)
+        XCTAssertTrue(overlayWindow.overlayView.fadeMode)
+    }
+
+    func testOverlayForANewDisplayStartsOnTheStoredFadeSetting() throws {
+        appDelegate.setFadeMode(false)
+        testDefaults.settings[.fadeDelay] = 2.5
+        let (screen, removed) = try XCTUnwrap(appDelegate.overlayWindows.first)
+        // XCTest can't connect a display, so drop one overlay and let the screen change bring
+        // its display back as new.
+        appDelegate.overlayWindows[screen] = nil
+        removed.close()
+
+        appDelegate.screenParametersChanged()
+
+        let added = try XCTUnwrap(appDelegate.overlayWindows[screen])
+        XCTAssertFalse(added === removed)
+        XCTAssertFalse(added.overlayView.fadeMode)
+        XCTAssertEqual(added.overlayView.fadeDelay, 2.5)
+    }
+
+    func testOverlayForANewDisplayInAlwaysOnPersistsUntilAlwaysOnEnds() throws {
+        appDelegate.setFadeMode(true)
+        appDelegate.toggleAlwaysOnMode()
+        defer {
+            if appDelegate.alwaysOnMode { appDelegate.toggleAlwaysOnMode() }
+            appDelegate.overlayWindows.values.forEach { $0.stopFadeLoop() }
+        }
+        let (screen, removed) = try XCTUnwrap(appDelegate.overlayWindows.first)
+        appDelegate.overlayWindows[screen] = nil
+        removed.close()
+
+        appDelegate.screenParametersChanged()
+
+        let added = try XCTUnwrap(appDelegate.overlayWindows[screen])
+        XCTAssertFalse(added.overlayView.fadeMode, "Always-On never fades")
+        appDelegate.toggleAlwaysOnMode()
+        XCTAssertTrue(added.overlayView.fadeMode)
     }
 
     func testAlwaysOnExitStartsFadeLoopWhenPersistedFadeModeIsOn() {
@@ -834,7 +964,7 @@ final class AppDelegateTests: XCTestCase, Sendable {
         // screen so the test doesn't depend on where the mouse is on a multi-display Mac.
         let (screen, overlayWindow) = try XCTUnwrap(appDelegate.overlayWindows.first)
         appDelegate.pointerLocationOverride = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
-        overlayWindow.overlayView.fadeMode = false
+        appDelegate.setFadeMode(false)
         overlayWindow.overlayView.paths.append(TestFactory.createDrawingPath())
         appDelegate.overlayWindows.values.forEach { $0.orderOut(nil) }
         defer {
