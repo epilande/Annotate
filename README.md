@@ -449,6 +449,7 @@ Settings are organized into a sidebar with six panes: **General**, **Tools**, **
 - **Switch to Select after placing text**: After committing a label, switch to the Select tool with that label selected. Off by default so text mode stays selected.
 - **Default Tool**: Choose which tool is selected each time the overlay is activated (defaults to last used).
 - **Allow URL commands**: Run [`annotate://` links](#url-scheme) from other apps, scripts, and the browser. On by default; turn it off to ignore every link.
+- **Fade Mode**: Fade annotations out after the Fade Delay. On by default; turn it off to keep them on screen until cleared.
 - **Fade Delay**: How long annotations stay at full opacity in Fade Mode before fading out, from 0.25 to 5 seconds (default 0.625).
 
 ### Tools
