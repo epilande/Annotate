@@ -110,6 +110,8 @@ class OverlayWindow: NSPanel {
             height: windowRect.height
         )
         boardView = BoardView(frame: boardFrame)
+        // Both views follow the window when a display change resizes it.
+        boardView.autoresizingMask = [.width, .height]
         boardView.isHidden = !BoardManager.shared.isEnabled
         containerView.addSubview(boardView)
 
@@ -117,6 +119,7 @@ class OverlayWindow: NSPanel {
         // Layer-backed views ignore setNeedsDisplay(_ dirtyRect:). Keep this view un-layered
         // so native-rate freehand can invalidate a padded segment instead of the full overlay.
         overlayView.wantsLayer = false
+        overlayView.autoresizingMask = [.width, .height]
         containerView.addSubview(overlayView)
 
         self.contentView = containerView

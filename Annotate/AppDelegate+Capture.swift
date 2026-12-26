@@ -247,11 +247,13 @@ extension AppDelegate {
         let opened = overlay.beginRegionPicker(onDismiss: onDismiss) { [weak self, weak overlay] rect in
             guard let self, let overlay else { return }
             picked = true
+            // The display may have changed size since the picker opened.
+            let pickedDisplay = display.current()
             // Runs before the picker closes, so the scene's fade clock is still frozen.
             self.startCapture(
                 CaptureRequest(
-                    display: display,
-                    region: .rect(fromViewRect: rect, displayHeight: display.frame.height),
+                    display: pickedDisplay,
+                    region: .rect(fromViewRect: rect, displayHeight: pickedDisplay.frame.height),
                     scene: self.captureScene(of: overlay),
                     hostTime: CACurrentMediaTime(),
                     date: Date(),
