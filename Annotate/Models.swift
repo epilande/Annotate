@@ -525,15 +525,17 @@ enum DrawingAction {
     case removeCounter(CounterAnnotation)
     case addText(TextAnnotation)
     case removeText(TextAnnotation)
-    case moveText(Int, NSPoint, NSPoint)
-    case resizeText(TextAnnotation, TextAnnotation)  // from, to; the label is found by id
-    case moveArrow(Int, NSPoint, NSPoint, NSPoint, NSPoint)  // index, fromStart, fromEnd, toStart, toEnd
-    case moveLine(Int, NSPoint, NSPoint, NSPoint, NSPoint)
-    case moveRectangle(Int, NSPoint, NSPoint, NSPoint, NSPoint)
+    // Moves name the annotation by id, not index: deletes, undo and fade compaction all
+    // reorder the arrays.
+    case moveText(UUID, NSPoint, NSPoint)  // id, from, to
+    case resizeText(TextAnnotation, TextAnnotation)  // from, to; the label is found by id. Also edits.
+    case moveArrow(UUID, NSPoint, NSPoint, NSPoint, NSPoint)  // id, fromStart, fromEnd, toStart, toEnd
+    case moveLine(UUID, NSPoint, NSPoint, NSPoint, NSPoint)
+    case moveRectangle(UUID, NSPoint, NSPoint, NSPoint, NSPoint)
     case moveCircle(UUID, NSPoint, NSPoint, NSPoint, NSPoint)
-    case movePath(Int, NSPoint)  // index, delta
-    case moveHighlight(Int, NSPoint)  // index, delta
-    case moveCounter(Int, NSPoint, NSPoint)  // index, from, to
+    case movePath(UUID, NSPoint)  // id, delta
+    case moveHighlight(UUID, NSPoint)  // id, delta
+    case moveCounter(UUID, NSPoint, NSPoint)  // id, from, to
     case clearAll(
         [DrawingPath], [Arrow], [Line], [DrawingPath], [Rectangle], [Circle], [TextAnnotation],
         [CounterAnnotation])
