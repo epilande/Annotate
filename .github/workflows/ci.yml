@@ -6,9 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# The macOS jobs share no build products, so they run side by side. "Build and Test" at the
+# bottom is the one check to look at (or require): list every job in its `needs`.
 jobs:
-  test:
-    name: Build and Test
+  checks:
+    name: Checks and Release Build
     runs-on: macos-26
     timeout-minutes: 20
 
@@ -54,23 +56,10 @@ jobs:
       - name: Install xcpretty
         run: gem install xcpretty --no-document
 
-      - name: Swift Package Manager - Test
-        run: swift test
-
-      # xcpretty drops the output of failed tool steps like ExtractAppIntentsMetadata, so the
-      # raw log is kept and the failure step below prints it.
-      - name: Xcode - Build
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project Annotate.xcodeproj \
-            -scheme Annotate \
-            -configuration Debug \
-            -destination "platform=macOS" \
-            build 2>&1 | tee xcodebuild-build.log | xcpretty
-
       # Optimized builds can drop App Intents types that Debug keeps (AnnotateIntents.swift),
       # so build Release the way release.yml does and check the types are all there.
+      # xcpretty drops the output of failed tool steps like ExtractAppIntentsMetadata, so the
+      # raw log is kept and the failure step below prints it.
       - name: Xcode - Release Build
         run: |
           set -o pipefail
@@ -91,26 +80,12 @@ jobs:
             build/release/Build/Products/Release/Annotate.app
 
       # scripts/stamp_build_info.sh stamps the commit into Debug builds only, so Release's
-      # Info.plist stays as it was.
-      - name: Check build info stamps
+      # Info.plist stays as it was. The xcode job checks the Debug side.
+      - name: Check Release has no build info stamps
         run: |
           set -eu
-          settings=$(xcodebuild -project Annotate.xcodeproj -scheme Annotate -configuration Debug \
-            -destination "platform=macOS" -showBuildSettings 2>/dev/null)
-          setting() { printf '%s\n' "$settings" | awk -F' = ' -v key="$1" '$1 ~ "^ *" key "$" { print $2; exit }'; }
-          debug_plist="$(setting TARGET_BUILD_DIR)/$(setting INFOPLIST_PATH)"
           release_plist=build/release/Build/Products/Release/Annotate.app/Contents/Info.plist
-          for plist in "$debug_plist" "$release_plist"; do
-            [ -f "$plist" ] || { echo "::error::No Info.plist at $plist"; exit 1; }
-          done
-
-          expected=$(git rev-parse --short HEAD)
-          commit=$(plutil -extract AnnotateGitCommit raw "$debug_plist" 2>/dev/null || true)
-          if [ "$commit" != "$expected" ]; then
-            echo "::error::Debug Info.plist has AnnotateGitCommit '$commit', expected '$expected'"
-            exit 1
-          fi
-          echo "Debug Info.plist: AnnotateGitCommit $commit"
+          [ -f "$release_plist" ] || { echo "::error::No Info.plist at $release_plist"; exit 1; }
 
           for key in AnnotateGitBranch AnnotateGitCommit AnnotateBuildDate; do
             if plutil -extract "$key" raw "$release_plist" >/dev/null 2>&1; then
@@ -120,6 +95,92 @@ jobs:
           done
           echo "Release Info.plist: no build info keys"
 
+      - name: Show raw xcodebuild errors
+        if: failure()
+        run: &show_raw_errors |
+          for log in xcodebuild-*.log; do
+            [ -f "$log" ] || continue
+            echo "::group::$log"
+            grep -n -E -A25 "error:|failed with a nonzero exit code|^ExtractAppIntentsMetadata" "$log" | tail -300 || true
+            echo "::endgroup::"
+          done
+
+  swiftpm:
+    name: Swift Package Manager
+    runs-on: macos-26
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Xcode 26.2
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.2"
+
+      - name: Swift Package Manager - Build
+        run: swift build --build-tests
+
+      - name: Swift Package Manager - Test
+        run: swift test --skip-build
+
+  xcode:
+    name: Xcode
+    runs-on: macos-26
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Xcode 26.2
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.2"
+
+      - name: Install dependencies
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Install xcpretty
+        run: gem install xcpretty --no-document
+
+      # Builds the app and the tests in one pass, so the test step below doesn't plan and
+      # build again.
+      - name: Xcode - Build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Annotate.xcodeproj \
+            -scheme Annotate \
+            -configuration Debug \
+            -destination "platform=macOS" \
+            build-for-testing 2>&1 | tee xcodebuild-build.log | xcpretty
+
+      - name: Check Debug build info stamp
+        run: |
+          set -eu
+          settings=$(xcodebuild -project Annotate.xcodeproj -scheme Annotate -configuration Debug \
+            -destination "platform=macOS" -showBuildSettings 2>/dev/null)
+          setting() { printf '%s\n' "$settings" | awk -F' = ' -v key="$1" '$1 ~ "^ *" key "$" { print $2; exit }'; }
+          debug_plist="$(setting TARGET_BUILD_DIR)/$(setting INFOPLIST_PATH)"
+          [ -f "$debug_plist" ] || { echo "::error::No Info.plist at $debug_plist"; exit 1; }
+
+          expected=$(git rev-parse --short HEAD)
+          commit=$(plutil -extract AnnotateGitCommit raw "$debug_plist" 2>/dev/null || true)
+          if [ "$commit" != "$expected" ]; then
+            echo "::error::Debug Info.plist has AnnotateGitCommit '$commit', expected '$expected'"
+            exit 1
+          fi
+          echo "Debug Info.plist: AnnotateGitCommit $commit"
+
       - name: Xcode - Test
         run: |
           set -o pipefail
@@ -128,14 +189,26 @@ jobs:
             -scheme Annotate \
             -configuration Debug \
             -destination "platform=macOS" \
-            test 2>&1 | tee xcodebuild-test.log | xcpretty
+            test-without-building 2>&1 | tee xcodebuild-test.log | xcpretty
 
       - name: Show raw xcodebuild errors
         if: failure()
+        run: *show_raw_errors
+
+  # Runs even when a job above fails, is cancelled, or is skipped, and fails unless every one
+  # succeeded. Without `always()` GitHub would skip it, and a skipped required check passes.
+  test:
+    name: Build and Test
+    if: always()
+    needs: [checks, swiftpm, xcode]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every job to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          for log in xcodebuild-*.log; do
-            [ -f "$log" ] || continue
-            echo "::group::$log"
-            grep -n -E -A25 "error:|failed with a nonzero exit code|^ExtractAppIntentsMetadata" "$log" | tail -300 || true
-            echo "::endgroup::"
-          done
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null ||
+            { echo "::error::Not every CI job succeeded"; exit 1; }
