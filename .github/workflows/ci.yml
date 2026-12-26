@@ -90,6 +90,36 @@ jobs:
           ./scripts/ci/check_app_intents_types.py --require-arch arm64 --require-arch x86_64 \
             build/release/Build/Products/Release/Annotate.app
 
+      # scripts/stamp_build_info.sh stamps the commit into Debug builds only, so Release's
+      # Info.plist stays as it was.
+      - name: Check build info stamps
+        run: |
+          set -eu
+          settings=$(xcodebuild -project Annotate.xcodeproj -scheme Annotate -configuration Debug \
+            -destination "platform=macOS" -showBuildSettings 2>/dev/null)
+          setting() { printf '%s\n' "$settings" | awk -F' = ' -v key="$1" '$1 ~ "^ *" key "$" { print $2; exit }'; }
+          debug_plist="$(setting TARGET_BUILD_DIR)/$(setting INFOPLIST_PATH)"
+          release_plist=build/release/Build/Products/Release/Annotate.app/Contents/Info.plist
+          for plist in "$debug_plist" "$release_plist"; do
+            [ -f "$plist" ] || { echo "::error::No Info.plist at $plist"; exit 1; }
+          done
+
+          expected=$(git rev-parse --short HEAD)
+          commit=$(plutil -extract AnnotateGitCommit raw "$debug_plist" 2>/dev/null || true)
+          if [ "$commit" != "$expected" ]; then
+            echo "::error::Debug Info.plist has AnnotateGitCommit '$commit', expected '$expected'"
+            exit 1
+          fi
+          echo "Debug Info.plist: AnnotateGitCommit $commit"
+
+          for key in AnnotateGitBranch AnnotateGitCommit AnnotateBuildDate; do
+            if plutil -extract "$key" raw "$release_plist" >/dev/null 2>&1; then
+              echo "::error::Release Info.plist has $key"
+              exit 1
+            fi
+          done
+          echo "Release Info.plist: no build info keys"
+
       - name: Xcode - Test
         run: |
           set -o pipefail

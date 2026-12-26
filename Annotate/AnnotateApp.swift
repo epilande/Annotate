@@ -20,6 +20,17 @@ struct AnnotateApp: App {
             SettingsView()
         }
         .commands {
+            #if DEBUG
+            // Debug builds name their branch, commit, and build date in the standard About
+            // panel too (#130). It shows once SwiftUI rebuilds the app menu and drops the item
+            // `setupApplicationMenu` points at AboutView.
+            CommandGroup(replacing: .appInfo) {
+                Button("About Annotate") {
+                    NSApp.orderFrontStandardAboutPanel(
+                        options: BuildIdentity.aboutPanelOptions(for: BuildIdentity.current))
+                }
+            }
+            #endif
             // Route Cmd+, and the app menu's Settings… item to the managed
             // settings window so the scene's own window never appears.
             CommandGroup(replacing: .appSettings) {
