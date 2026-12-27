@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// The Tools pane's Color Palette section: a color well for each slot, a reset under each one,
@@ -100,7 +101,8 @@ struct PaletteColorWell: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSColorWell {
-        let well = PanelClosingColorWell(style: .default)
+        let well = PanelClosingColorWell(frame: .zero)
+        well.colorWellStyle = .default
         well.supportsAlpha = false
         well.isContinuous = true
         well.target = context.coordinator
@@ -120,7 +122,8 @@ struct PaletteColorWell: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ well: NSColorWell, coordinator: Coordinator) {
-        (well as? PanelClosingColorWell)?.closePanelIfActive()
+        well.deactivate()
+        PanelClosingColorWell.closePanel()
     }
 
     @MainActor
@@ -145,23 +148,26 @@ struct PaletteColorWell: NSViewRepresentable {
     }
 }
 
-/// Closes the shared color panel along with the Settings pane or window it was opened from.
-/// Left open, it would go on editing a slot nobody can see.
-private final class PanelClosingColorWell: NSColorWell {
+/// Closes the shared color panel along with the Settings pane or window its wells are in.
+/// Left open, it would show a slot nobody can see. Create it with `init(frame:)`: `init(style:)`
+/// returns a plain `NSColorWell`, even when called on a subclass.
+final class PanelClosingColorWell: NSColorWell {
+    /// A subscription rather than `addObserver(self, ...)`, which `NSColorWell` undoes when it
+    /// deactivates.
+    private var windowClose: AnyCancellable?
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
-        guard let window else {
-            closePanelIfActive()
-            return
+        windowClose = window.map { window in
+            NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: window)
+                .sink { _ in MainActor.assumeIsolated { Self.closePanel() } }
         }
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(closePanelIfActive), name: NSWindow.willCloseNotification, object: window)
     }
 
-    @objc func closePanelIfActive() {
-        guard isActive else { return }
-        deactivate()
+    /// Doesn't ask which well opened the panel: AppKit may have deactivated it by now, and no
+    /// other part of the app opens the panel.
+    static func closePanel() {
+        guard NSColorPanel.sharedColorPanelExists else { return }
         NSColorPanel.shared.orderOut(nil)
     }
 }

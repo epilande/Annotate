@@ -223,6 +223,24 @@ final class PaletteStoreTests: XCTestCase {
         assertColor(well.color, isCloseTo: .systemRed)
     }
 
+    func testTheColorPanelClosesWithTheWindowItWasOpenedFrom() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let well = PanelClosingColorWell(frame: .zero)
+        window.contentView?.addSubview(well)
+        window.orderFront(nil)
+        // Used once before: deactivating a well drops the notifications it observes.
+        well.activate(true)
+        well.deactivate()
+        well.activate(true)
+        XCTAssertTrue(NSColorPanel.shared.isVisible)
+
+        window.close()
+
+        XCTAssertFalse(NSColorPanel.shared.isVisible)
+    }
+
     func testTheToolsPaneShowsAWellAndAResetForEachSlot() {
         let host = NSHostingView(rootView: Form { PaletteSettingsSection() }.formStyle(.grouped))
         host.frame = NSRect(x: 0, y: 0, width: 480, height: 400)
