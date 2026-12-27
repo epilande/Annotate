@@ -156,12 +156,18 @@ final class PanelClosingColorWell: NSColorWell {
     /// deactivates.
     private var windowClose: AnyCancellable?
 
+    /// Listens for any window's close, since a publisher keeps its `object` alive: naming this
+    /// window there would leak it.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        windowClose = window.map { window in
-            NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: window)
-                .sink { _ in MainActor.assumeIsolated { Self.closePanel() } }
-        }
+        windowClose = NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)
+            .sink { [weak self] notification in
+                let closing = notification.object as? NSWindow
+                MainActor.assumeIsolated {
+                    guard let closing, closing === self?.window else { return }
+                    Self.closePanel()
+                }
+            }
     }
 
     /// Doesn't ask which well opened the panel: AppKit may have deactivated it by now, and no

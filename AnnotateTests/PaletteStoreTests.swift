@@ -241,6 +241,19 @@ final class PaletteStoreTests: XCTestCase {
         XCTAssertFalse(NSColorPanel.shared.isVisible)
     }
 
+    func testAClosedWindowWithAColorWellIsReleased() {
+        weak var closed: NSWindow?
+        autoreleasepool {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView?.addSubview(PanelClosingColorWell(frame: .zero))
+            window.close()
+            closed = window
+        }
+        XCTAssertNil(closed)
+    }
+
     func testTheToolsPaneShowsAWellAndAResetForEachSlot() {
         let host = NSHostingView(rootView: Form { PaletteSettingsSection() }.formStyle(.grouped))
         host.frame = NSRect(x: 0, y: 0, width: 480, height: 400)
