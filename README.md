@@ -29,7 +29,7 @@ Sometimes you need to emphasize a part of your screen or share ideas visually, a
   - 🧹 **Eraser** tool for removing annotations.
 - ✨ **Fade/Persist Mode:** Control whether annotations fade out after a duration or persist on the screen.
 - 📌 **Always-On Mode:** Display annotations persistently without user interaction.
-- 🌈 **Quick Color Picker:** Press <kbd>C</kbd> to open a glass swatch picker right on the overlay. Your choice persists across sessions, and you can change any of its nine colors in Settings.
+- 🌈 **Quick Color Picker:** Press <kbd>C</kbd> to open a glass swatch picker right on the overlay. Your choice persists across sessions, and you can change any of its ten colors in Settings.
 - ↕️ **Quick Size Picker:** Press <kbd>W</kbd> for an in-overlay size ladder that adapts to the active tool, or step it with <kbd>[</kbd> and <kbd>]</kbd>.
 - ⬛ **Board**: Toggle whiteboard or blackboard based on system appearance.
 - 👆 **Cursor Highlight**: Visual spotlight that follows your cursor for better visibility during presentations.
@@ -219,9 +219,9 @@ Fade mode, toolbar visibility, size stepping, Clear All, Capture Screen, and Cap
 
 Color and size live in glass pickers that open right on the overlay, so you never leave what you are annotating:
 
-- **Color Picker**: Press <kbd>C</kbd> to open the swatch picker. Change any of its nine colors in Settings → Tools
+- **Color Picker**: Press <kbd>C</kbd> to open the swatch picker. Change any of its ten colors in Settings → Tools
 - **Size Picker**: Press <kbd>W</kbd> to open the size ladder. It adapts to the active tool: stroke widths from 1 to 24 px for drawing tools, font sizes from 12 to 120 pt for Text, and badge sizes for Counter
-- **One-Key Colors**: Bind each palette color to its own key in Settings → Shortcuts, so a single keystroke changes color. **Use 1–9 for colors** binds them in palette order. While a picker is open, digits pick from it, and while typing in a label they insert text
+- **One-Key Colors**: Bind each palette color to its own key in Settings → Shortcuts, so a single keystroke changes color. **Use number keys for colors** binds <kbd>1</kbd> to <kbd>9</kbd> and <kbd>0</kbd> in palette order. While a picker is open, digits pick from it, and while typing in a label they insert text
 - **Choosing**: Tap the key, then click a swatch or type its digit. Or hold the key, move over your choice, and release. Press the same key or <kbd>Esc</kbd> to dismiss without changing anything
 - **Size Stepping**: Press <kbd>[</kbd> or <kbd>]</kbd> by default (customizable in Settings → Shortcuts) to step the active ladder without opening the picker. They do nothing while a picker is open, and while typing in a label they insert text; use <kbd>Command</kbd> + <kbd>+</kbd> and <kbd>Command</kbd> + <kbd>-</kbd> there instead
 - **Command + Scroll**: Hold <kbd>Command</kbd> and scroll to fine-tune the active size, stroke width from 0.5 to 24 px for drawing tools or the text and counter size for those tools, with a preview at the bottom center of the screen
@@ -385,7 +385,7 @@ Annotate adds these actions to the Shortcuts app, so you can run them from a sho
 | Show Overlay      | Opens the overlay. Leaves Always-On Mode first.                                  |
 | Hide Overlay      | Closes the overlay on every display. Leaves Always-On Mode.                      |
 | Select Tool       | Selects a tool and opens the overlay.                                            |
-| Set Color         | Sets the color to a [color slot](#url-scheme), 1 to 9. Doesn't open the overlay. |
+| Set Color         | Sets the color to a [color slot](#url-scheme), 1 to 10. Doesn't open the overlay. |
 | Clear Annotations | Clears every open overlay. One Undo on any display brings them all back.         |
 | Set Toolbar       | Turns the toolbar on, off, or toggles it. Doesn't open the overlay.              |
 | Set Fade Mode     | Turns Fade Mode on, off, or toggles it. In Always-On Mode it applies on exit.    |
@@ -420,7 +420,7 @@ open "annotate://tool/arrow"
 Capture has no link. Any web page or app can open a link, so links never read the screen or write to the clipboard. Use the keyboard, the menu bar icon, or the Shortcuts actions instead.
 
 - **Tools:** `pen`, `arrow`, `line`, `highlighter`, `rectangle`, `circle` or `oval` (the Oval tool), `filledRectangle`, `filledCircle` or `filledOval` (the Filled Oval tool), `redact`, `text`, `counter`, `select`, `eraser`
-- **Color slots:** `1` to `9`, in palette order: red, orange, yellow, green, cyan, indigo, magenta, white, black, unless you [changed them](#tools). A slot keeps its number whatever color it holds and whichever key you bind it to
+- **Color slots:** `1` to `10`, in palette order: red, orange, yellow, green, cyan, indigo, magenta, white, black, gray, unless you [changed them](#tools). A slot keeps its number whatever color it holds and whichever key you bind it to
 
 Opening a link with plain `open` brings Annotate to the front for a moment. Once the link runs, focus goes back to the app you were in, unless an interactive overlay is still open, as it is after a tool or show link. When you open several links at once, that's decided after the last one. To keep a running Annotate in the background the whole time, open the link with `open -g`.
 
@@ -454,7 +454,7 @@ Settings are organized into a sidebar with six panes: **General**, **Tools**, **
 
 ### Tools
 
-- **Color Palette**: Click any of the nine color slots to change its color with the macOS color picker. The change shows right away in the color picker, the toolbar, and Settings → Shortcuts, and in what you draw next if that slot is selected. Annotations you've already drawn keep their colors. Click the slot again to close the color picker. An edited slot has a reset under it and in its right-click menu, and **Reset All** gives every slot its default back. Number keys, Shortcuts actions, and links keep picking the same slot. On a board, colors close to black or white swap as black and white do, so they stay visible.
+- **Color Palette**: Click any of the ten color slots to change its color with the macOS color picker. The change shows right away in the color picker, the toolbar, and Settings → Shortcuts, and in what you draw next if that slot is selected. Annotations you've already drawn keep their colors. Click the slot again to close the color picker. An edited slot has a reset under it and in its right-click menu, and **Reset All** gives every slot its default back. Number keys, Shortcuts actions, and links keep picking the same slot. On a board, colors close to black or white swap as black and white do, so they stay visible.
 - **Default Text Size**: Adjust the default font size for text annotations.
 - **Label background**: Draw new text annotations on a rounded background pill for contrast.
 - **Default Counter Size**: Adjust the default size for counter annotations.
@@ -507,7 +507,7 @@ The **Built-in Shortcuts** reference lists the fixed keys: Delete, Undo (Command
 
 Each row can clear its shortcut (Not Set) or restore that row's default; **Reset All to Default** restores default keys and modifier combinations and leaves dimming unset. Bindings cannot reuse the Activation or Always-On shortcuts in General Settings; changing either global shortcut also checks for conflicts with tool and utility bindings. Defaults already used by a global shortcut stay Not Set when resetting. Existing custom bindings and cleared shortcuts are preserved on upgrade; if a new action’s default is already assigned, the new action starts as Not Set.
 
-**Colors** has a keycap under each palette color, all unassigned by default. Click a keycap to record a key for that color. Recording a key another color already has swaps the two colors' keys; a key used by any other action is rejected. **Use 1–9 for colors** clears the colors' number keys and binds them in palette order. It skips any digit already assigned to another action and says which. Right-click a color to clear its shortcut or restore its default.
+**Colors** has a keycap under each palette color, all unassigned by default. Click a keycap to record a key for that color. Recording a key another color already has swaps the two colors' keys; a key used by any other action is rejected. **Use number keys for colors** clears the colors' number keys and binds <kbd>1</kbd> to <kbd>9</kbd> and <kbd>0</kbd> in palette order, with <kbd>0</kbd> for color 10. It skips any digit already assigned to another action and says which. Right-click a color to clear its shortcut or restore its default.
 
 **Toggle Background Dimming** is unassigned by default. Assign a key to use it while annotating. Turning dimming on also enables the spotlight if needed; turning it off leaves the spotlight enabled. This shortcut does not change click effects or the Dim Automatically preference.
 

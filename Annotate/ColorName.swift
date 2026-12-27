@@ -22,7 +22,7 @@ enum ColorName {
         let palette = PaletteSlot.allCases.map { ($0.factoryName, $0.factoryColor) }
         let system: [(String, NSColor)] = [
             ("Mint", .systemMint), ("Teal", .systemTeal), ("Cyan", .systemCyan), ("Blue", .systemBlue),
-            ("Purple", .systemPurple), ("Pink", .systemPink), ("Brown", .systemBrown), ("Gray", .systemGray),
+            ("Purple", .systemPurple), ("Pink", .systemPink), ("Brown", .systemBrown),
         ]
         let lists: [(String, NSColor)] = ["Apple", "Crayons"].flatMap { listName in
             let list = NSColorList(named: listName)

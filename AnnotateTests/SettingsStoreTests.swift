@@ -134,6 +134,7 @@ final class SettingsStoreTests: XCTestCase {
             XCTAssertNotNil(defaults.object(forKey: "shortcut.color\(slot.rawValue)"), slot.factoryName)
         }
         XCTAssertEqual(SettingKey.shortcut(.color4).name, "shortcut.color4")
+        XCTAssertEqual(SettingKey.shortcut(.color10).name, "shortcut.color10")
     }
 
     func testPaletteKeysAndEncodings() {

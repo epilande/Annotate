@@ -18,7 +18,7 @@ final class QuickPickerView: NSView {
         }
     }()
 
-    /// Large enough that the 1–9 caption can sit in the trailing-bottom corner
+    /// Large enough that the digit caption can sit in the trailing-bottom corner
     /// without colliding with the swatch or the selected ring.
     static let cellSize: CGFloat = 50
     static let padding: CGFloat = 12
@@ -111,6 +111,18 @@ final class QuickPickerView: NSView {
         let dx = closest.x - center.x
         let dy = closest.y - center.y
         return dx * dx + dy * dy < radius * radius
+    }
+
+    /// The number key that picks the option at `index`: 1 to 9, then 0 for the tenth, as on the
+    /// keyboard.
+    static func digit(forIndex index: Int) -> Int {
+        (index + 1) % 10
+    }
+
+    /// The option a number key picks, or nil for a key that isn't a digit or has no option here.
+    func index(forDigitKey key: String) -> Int? {
+        guard let digit = Int(key) else { return nil }
+        return (0..<optionCount).first { Self.digit(forIndex: $0) == digit }
     }
 
     let mode: Mode
@@ -342,7 +354,7 @@ final class QuickPickerView: NSView {
                     y: Self.padding,
                     width: Self.cellSize,
                     height: Self.cellSize))
-            cell.digit = index + 1
+            cell.digit = Self.digit(forIndex: index)
             cell.mode = mode
             cell.color = mode == .color ? palette.color(of: PaletteSlot.allCases[index]) : palette.selectedColor
             cell.value = mode == .color ? 0 : options[index]

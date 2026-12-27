@@ -321,6 +321,20 @@ final class AnnotateCommandTests: XCTestCase {
         overlay.cancelQuickPicker()
     }
 
+    func testZeroPicksColorTenByShortcutAndInThePicker() throws {
+        XCTAssertTrue(ShortcutManager.shared.setShortcut("0", for: .color(.slot10)))
+        run(.show)
+        overlay.sendEvent(try keyDown("0"))
+        XCTAssertEqual(appDelegate.palette.selectedSlot, .slot10)
+        XCTAssertEqual(feedbackText(on: overlay), "🎨 Gray")
+
+        run(.color(.slot1))
+        _ = try openPicker("c", keyCode: 8)
+        overlay.sendEvent(try keyDown("0"))
+        XCTAssertEqual(appDelegate.palette.selectedSlot, .slot10)
+        overlay.cancelQuickPicker()
+    }
+
     func testTheWidthPickerKeepsItsNumbers() throws {
         XCTAssertTrue(ShortcutManager.shared.setShortcut("2", for: .color(.slot9)))
         run(.show)
@@ -627,6 +641,7 @@ final class AnnotateCommandTests: XCTestCase {
         XCTAssertEqual(AnnotateCommand.toggle.path, "/toggle")
         XCTAssertEqual(AnnotateCommand.tool(.highlighter).path, "/tool/highlighter")
         XCTAssertEqual(AnnotateCommand.color(.slot6).path, "/color/6")
+        XCTAssertEqual(AnnotateCommand.color(.slot10).path, "/color/10")
         XCTAssertEqual(AnnotateCommand.toolbar(.off).path, "/toolbar/off")
         XCTAssertEqual(AnnotateCommand.fade(.toggle).path, "/fade/toggle")
         XCTAssertEqual(AnnotateCommand.board(.on).path, "/board/on")
@@ -2136,18 +2151,18 @@ final class AnnotateCommandTests: XCTestCase {
 
     func testSetColorIntentLiteralsMatchThePalette() {
         // The bound can't be read back, so a palette change has to come through here.
-        XCTAssertEqual(PaletteSlot.allCases.count, 9, "Update inclusiveRange in SetColorIntent")
+        XCTAssertEqual(PaletteSlot.allCases.count, 10, "Update inclusiveRange in SetColorIntent")
         // Typed, or it resolves to the protocol's optional default.
         let intentDescription: IntentDescription = SetColorIntent.description
         let description = String(localized: intentDescription.descriptionText)
-        XCTAssertTrue(description.contains("palette slot, 1 to 9,"), description)
+        XCTAssertTrue(description.contains("palette slot, 1 to 10,"), description)
         let words = Set(description.lowercased().components(separatedBy: CharacterSet.letters.inverted))
         XCTAssertTrue(
             words.isDisjoint(with: PaletteSlot.allCases.map { $0.factoryName.lowercased() }),
             "A slot can hold any color, so the description names none: \(description)")
         XCTAssertEqual(
             String(localized: AnnotateIntentError.unknownColorSlot.localizedStringResource),
-            "Choose a color slot from 1 to 9.")
+            "Choose a color slot from 1 to 10.")
     }
 
     func testSetColorIntentLeavesTheColorAloneWhenTheSlotIsUnknown() async {

@@ -74,6 +74,7 @@ final class URLCommandTests: XCTestCase {
         XCTAssertEqual(AnnotateCommand(url: try link("annotate://tool/arrow"), scheme: "annotate"), .tool(.arrow))
         XCTAssertEqual(AnnotateCommand(url: try link("annotate://toolbar/off"), scheme: "annotate"), .toolbar(.off))
         XCTAssertEqual(AnnotateCommand(url: try link("ANNOTATE://Color/1"), scheme: "annotate"), .color(.slot1))
+        XCTAssertEqual(AnnotateCommand(url: try link("annotate://color/10"), scheme: "annotate"), .color(.slot10))
     }
 
     func testLinksOnlyMatchTheBuildsScheme() throws {
@@ -87,7 +88,7 @@ final class URLCommandTests: XCTestCase {
         let invalid = [
             "annotate://", "annotate:///show", "annotate:show", "annotate://nope",
             "annotate://tool", "annotate://tool/brush", "annotate://color/red",
-            "annotate://color/0", "annotate://color/10", "annotate://color/01",
+            "annotate://color/0", "annotate://color/11", "annotate://color/01",
             "annotate://color/%34", "annotate://color/4%2F", "annotate://co%6Cor/4", "annotate://color%2F4",
             "annotate://tool/arr%6Fw",
             "annotate://toolbar/maybe", "annotate://show/now", "annotate://tool/arrow/extra",
@@ -113,7 +114,7 @@ final class URLCommandTests: XCTestCase {
             ("annotate://nope", .unknownCommand),
             ("annotate://tool/brush", .unknownCommand),
             ("annotate://color/red", .unknownCommand),
-            ("annotate://color/10", .unknownCommand),
+            ("annotate://color/11", .unknownCommand),
             ("annotate://color/%34", .unknownCommand),
             ("annotate://color/4%2F", .unknownCommand),
             ("annotate://tool/arrow/extra", .unknownCommand),

@@ -1,6 +1,6 @@
 import Cocoa
 
-/// The nine annotation colors and which of them is selected. A slot holds its factory color
+/// The ten annotation colors and which of them is selected. A slot holds its factory color
 /// until the user edits it in Settings. The selection is the slot, not its color, so editing
 /// the selected slot changes the color annotations are drawn with.
 @MainActor

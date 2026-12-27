@@ -34,7 +34,7 @@ struct PaletteSettingsSection: View {
                     Button("Cancel", role: .cancel) {}
                     Button("Reset", role: .destructive) { palette.resetAll() }
                 } message: {
-                    Text("This gives all nine colors their defaults back. This action cannot be undone.")
+                    Text("This gives all ten colors their defaults back. This action cannot be undone.")
                 }
             }
         } header: {
@@ -64,7 +64,7 @@ private struct PaletteSlotCell: View {
             ) {
                 palette.setColor($0, of: slot)
             }
-            .frame(width: 36, height: 24)
+            .frame(width: 32, height: 24)
             .help(palette.label(for: slot))
 
             Text("\(slot.rawValue)")
@@ -136,6 +136,12 @@ struct PaletteColorWell: NSViewRepresentable {
         well.effectiveAppearance.performAsCurrentDrawingAppearance {
             context.coordinator.show(color, in: well)
         }
+    }
+
+    /// Takes the frame it is given. The well's own width is 48 points and would win over a
+    /// smaller frame, so ten of them would overlap in the narrowest Settings window.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView well: NSColorWell, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: well.intrinsicContentSize)
     }
 
     static func dismantleNSView(_ well: NSColorWell, coordinator: Coordinator) {

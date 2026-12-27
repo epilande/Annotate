@@ -6,11 +6,15 @@ extension KeyboardShortcuts.Name {
     static let toggleAlwaysOnMode = Self("toggleAlwaysOnMode")
 }
 
-/// A position in the color palette, 1 to 9. Number keys, Shortcuts actions, links, and stored
+/// A position in the color palette, 1 to 10. Number keys, Shortcuts actions, links, and stored
 /// color shortcuts all name a color by its slot, whatever color the slot holds. `PaletteStore`
 /// has each slot's current color; the colors here are the ones Annotate ships with.
 enum PaletteSlot: Int, CaseIterable, Sendable {
-    case slot1 = 1, slot2, slot3, slot4, slot5, slot6, slot7, slot8, slot9
+    case slot1 = 1, slot2, slot3, slot4, slot5, slot6, slot7, slot8, slot9, slot10
+
+    /// The number key that picks the slot: its own number, or 0 for slot 10. Everywhere else,
+    /// slot 10 goes by 10.
+    var digit: Int { rawValue % 10 }
 
     /// The color the slot holds until the user edits it, and again after a reset.
     var factoryColor: NSColor {
@@ -24,6 +28,7 @@ enum PaletteSlot: Int, CaseIterable, Sendable {
         case .slot7: return .magenta
         case .slot8: return .white
         case .slot9: return .black
+        case .slot10: return .systemGray
         }
     }
 
@@ -40,6 +45,7 @@ enum PaletteSlot: Int, CaseIterable, Sendable {
         case .slot7: return "Magenta"
         case .slot8: return "White"
         case .slot9: return "Black"
+        case .slot10: return "Gray"
         }
     }
 }

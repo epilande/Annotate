@@ -137,6 +137,7 @@ enum ShortcutKey: String, CaseIterable {
     case color7
     case color8
     case color9
+    case color10
 
     /// The per-color actions, in palette order.
     static let colorActions: [ShortcutKey] = PaletteSlot.allCases.map(ShortcutKey.color)
@@ -153,6 +154,7 @@ enum ShortcutKey: String, CaseIterable {
         case .slot7: return .color7
         case .slot8: return .color8
         case .slot9: return .color9
+        case .slot10: return .color10
         }
     }
 
@@ -171,7 +173,8 @@ enum ShortcutKey: String, CaseIterable {
     var defaultBinding: ShortcutBinding {
         switch self {
         case .toggleBackgroundDimming: return .unassigned
-        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9:
+        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9,
+            .color10:
             return .unassigned
         case .filledRectangle: return ShortcutBinding("r", modifiers: .shift)
         case .filledCircle: return ShortcutBinding("o", modifiers: .shift)
@@ -217,7 +220,8 @@ enum ShortcutKey: String, CaseIterable {
         case .clearAll: return "Clear All"
         case .captureScreen: return "Capture Screen"
         case .captureArea: return "Capture Area"
-        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9:
+        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9,
+            .color10:
             return paletteSlot.map { PaletteStore.current.label(for: $0) } ?? ""
         }
     }
@@ -305,7 +309,7 @@ class ShortcutManager: @unchecked Sendable {
         NotificationCenter.default.post(name: .shortcutsDidChange, object: nil)
     }
 
-    /// A digit that **Use 1–9 for colors** left alone because another action already had it.
+    /// A digit that **Use number keys for colors** left alone because another action already had it.
     struct SkippedColorDigit: Equatable {
         let slot: PaletteSlot
         let digit: String
@@ -313,7 +317,7 @@ class ShortcutManager: @unchecked Sendable {
         let owner: String
     }
 
-    /// Binds each palette color to its palette position (1 for the first color, and so on).
+    /// Binds each palette color to its number key: 1 to 9, then 0 for color 10.
     /// It first clears every color's number key, so it always restores palette order, even
     /// after colors swapped numbers. A digit bound to any other action stays where it is, and
     /// that color keeps a binding that isn't a number key, or is left unassigned. Returns the
@@ -325,7 +329,7 @@ class ShortcutManager: @unchecked Sendable {
         }
         var skipped: [SkippedColorDigit] = []
         for slot in PaletteSlot.allCases {
-            let digit = ShortcutBinding(String(slot.rawValue))
+            let digit = ShortcutBinding(String(slot.digit))
             guard !setShortcut(digit, for: .color(slot)) else { continue }
             let owner = ShortcutKey.allCases.first { $0 != .color(slot) && binding(for: $0) == digit }
             skipped.append(
@@ -353,10 +357,9 @@ class ShortcutManager: @unchecked Sendable {
         return true
     }
 
-    /// The digit 1–9 a binding puts on a bare number key, or nil.
+    /// The digit a binding puts on a bare number key, or nil.
     static func pickerDigit(of binding: ShortcutBinding) -> Int? {
-        guard binding.modifiers.isEmpty, binding.key.count == 1, let digit = Int(binding.key),
-            (1...9).contains(digit)
+        guard binding.modifiers.isEmpty, binding.key.count == 1, let digit = Int(binding.key)
         else { return nil }
         return digit
     }

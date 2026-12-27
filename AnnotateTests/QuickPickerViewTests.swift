@@ -65,14 +65,42 @@ final class QuickPickerViewTests: XCTestCase, Sendable {
         XCTAssertEqual(counterPicker.selectedCounterSize, 33)
     }
 
-    func testColorModeExposesAllNineDigitAddressableCells() throws {
-        let picker = makePicker(mode: .color, selectedSlot: .slot9)
-        XCTAssertEqual(picker.optionCount, 9)
-        XCTAssertEqual(picker.selectedIndex, 8)
-        XCTAssertEqual(picker.selectedSlot, .slot9)
+    func testColorModeExposesAllTenDigitAddressableCells() throws {
+        let picker = makePicker(mode: .color, selectedSlot: .slot10)
+        XCTAssertEqual(picker.optionCount, 10)
+        XCTAssertEqual(picker.selectedIndex, 9)
+        XCTAssertEqual(picker.selectedSlot, .slot10)
 
         picker.select(index: 0)
         XCTAssertEqual(picker.selectedSlot, .slot1)
+
+        picker.select(index: try XCTUnwrap(picker.index(forDigitKey: "0")))
+        XCTAssertEqual(picker.selectedSlot, .slot10)
+    }
+
+    func testDigitKeysPickOnlyOptionsThePickerHas() {
+        let colors = makePicker(mode: .color)
+        XCTAssertEqual((0...9).map { colors.index(forDigitKey: String($0)) }, [9, 0, 1, 2, 3, 4, 5, 6, 7, 8])
+        XCTAssertNil(colors.index(forDigitKey: "a"))
+        XCTAssertNil(colors.index(forDigitKey: "10"))
+
+        let widths = makePicker(mode: .width)
+        XCTAssertEqual(widths.index(forDigitKey: "8"), 7)
+        XCTAssertNil(widths.index(forDigitKey: "9"))
+        XCTAssertNil(widths.index(forDigitKey: "0"), "Only the tenth option is 0")
+    }
+
+    func testTheColorPickerShowsAllTenSwatchesInOneRow() throws {
+        let picker = makePicker(mode: .color, selectedSlot: .slot10)
+        picker.layoutSubtreeIfNeeded()
+        let cells = allSubviews(of: picker).compactMap { $0 as? QuickPickerCellView }
+
+        XCTAssertEqual(cells.map(\.color), factoryPalette)
+        XCTAssertEqual(Set(cells.map(\.frame.minY)).count, 1)
+        XCTAssertTrue(cells.allSatisfy { picker.bounds.contains($0.frame) })
+        let last = try XCTUnwrap(cells.last)
+        XCTAssertEqual(last.digit, 0)
+        XCTAssertTrue(last.isSelected)
     }
 
     func testSizePreviewUsesActiveToolLaydownAlpha() {
@@ -97,9 +125,9 @@ final class QuickPickerViewTests: XCTestCase, Sendable {
     func testPlacementClampsToHorizontalScreenInsets() {
         let bounds = NSRect(x: 0, y: 0, width: 1_000, height: 800)
         let left = QuickPickerView.pickerFrame(
-            itemCount: 9, anchor: NSPoint(x: 0, y: 300), within: bounds)
+            itemCount: 10, anchor: NSPoint(x: 0, y: 300), within: bounds)
         let right = QuickPickerView.pickerFrame(
-            itemCount: 9, anchor: NSPoint(x: 1_000, y: 300), within: bounds)
+            itemCount: 10, anchor: NSPoint(x: 1_000, y: 300), within: bounds)
 
         XCTAssertEqual(left.minX, 8)
         XCTAssertEqual(right.maxX, bounds.maxX - 8)
@@ -132,7 +160,7 @@ final class QuickPickerViewTests: XCTestCase, Sendable {
             width: QuickPickerView.cellSize,
             height: QuickPickerView.cellSize)
 
-        for digit in 1...9 {
+        for digit in 0...9 {
             XCTAssertTrue(
                 QuickPickerView.digitClearsSwatchChrome(
                     digit: digit,
@@ -170,7 +198,7 @@ final class QuickPickerViewTests: XCTestCase, Sendable {
         XCTAssertLessThan(caption.maxX, bounds.maxX)
         XCTAssertGreaterThan(caption.minX, bounds.midX)
 
-        for digit in 1...9 {
+        for digit in 0...9 {
             XCTAssertEqual(
                 QuickPickerView.digitLabel(for: digit, selected: true).size(),
                 QuickPickerView.digitLabel(for: digit, selected: false).size(),
@@ -178,14 +206,15 @@ final class QuickPickerViewTests: XCTestCase, Sendable {
         }
     }
 
-    func testEveryPickerModeAssignsOneBasedDigitCaptions() {
+    func testEveryPickerModeCaptionsCellsWithTheirNumberKeys() {
         let modes: [QuickPickerView.Mode] = [.color, .width, .fontSize, .counterSize]
         for mode in modes {
             let picker = makePicker(mode: mode)
             let cells = allSubviews(of: picker).compactMap { $0 as? QuickPickerCellView }
             XCTAssertEqual(cells.count, picker.optionCount, "\(mode) should draw one cell per option")
             XCTAssertEqual(
-                cells.map(\.digit), Array(1...picker.optionCount),
+                cells.map(\.digit),
+                Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 0].prefix(picker.optionCount)),
                 "\(mode) should label cells with digit shortcuts")
         }
     }

@@ -30,7 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     var aboutWindow: NSWindow?
     var updaterController: SPUStandardUpdaterController!
     let settings: SettingsStore
-    /// The nine annotation colors and the selected one.
+    /// The ten annotation colors and the selected one.
     private(set) lazy var palette: PaletteStore = {
         let palette = PaletteStore(settings: settings)
         palette.onSelectedColorChange = { [weak self] in self?.applySelectedColor() }
