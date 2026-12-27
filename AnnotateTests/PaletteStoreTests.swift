@@ -118,8 +118,7 @@ final class PaletteStoreTests: XCTestCase {
         XCTAssertEqual(makeStore().editedColors, [:])
     }
 
-    /// What a version with nine slots stored: an edit to each of them, and slot 9 selected.
-    func testNineSlotEditsSurviveAndSlotTenStartsBlack() {
+    func testEditsToTheFirstNineSlotsLeaveSlotTenBlack() {
         let stored = Dictionary(uniqueKeysWithValues: (1...9).map { ("\($0)", "#00000\($0)") })
         defaults.setRawValue(stored, for: .paletteColors)
         defaults.setRawValue(9, for: .selectedColorSlot)

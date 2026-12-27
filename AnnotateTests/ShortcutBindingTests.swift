@@ -81,6 +81,18 @@ final class ShortcutBindingTests: XCTestCase {
         }
     }
 
+    func testALoneColorShortcutFromBeforeBlueLeavesItsOldSlotUnassigned() {
+        defaults.settings.removeValue(for: .colorShortcutsIncludeBlue)
+        defaults.setRawValue("m", for: .shortcut(.color7))
+
+        let migrated = ShortcutManager(userDefaults: defaults) { _ in nil }
+
+        XCTAssertEqual(migrated.binding(for: .color(.slot8)), ShortcutBinding("m"), "Magenta")
+        for slot in PaletteSlot.allCases where slot != .slot8 {
+            XCTAssertEqual(migrated.binding(for: .color(slot)), .unassigned, slot.factoryName)
+        }
+    }
+
     func testColorShortcutsSetOnAFreshInstallStayPut() {
         XCTAssertTrue(manager.setShortcut("6", for: .color(.slot6)))
         let relaunched = ShortcutManager(userDefaults: defaults) { _ in nil }
