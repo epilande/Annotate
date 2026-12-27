@@ -130,6 +130,15 @@ final class AnnotateCommandTests: XCTestCase {
         XCTAssertEqual(appDelegate.statusIconColor, .systemRed)
     }
 
+    func testEditingTheSelectedSlotLeavesThePointerAloneWhileTheOverlayIsHidden() {
+        overlay.overlayView.currentTool = .text
+        NSCursor.arrow.set()
+
+        appDelegate.palette.setColor(.blue, of: .slot1)
+
+        XCTAssertNotEqual(NSCursor.current, .iBeam)
+    }
+
     func testEditingASlotLeavesDrawnAnnotationsAlone() {
         run(.show)
         overlay.overlayView.arrows = [TestFactory.createArrow(color: appDelegate.currentColor)]
