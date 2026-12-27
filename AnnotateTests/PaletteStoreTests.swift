@@ -254,6 +254,22 @@ final class PaletteStoreTests: XCTestCase {
         XCTAssertNil(closed)
     }
 
+    func testShiftClickingAWellDeactivatesTheOthers() {
+        let first = PanelClosingColorWell(frame: .zero)
+        let second = PanelClosingColorWell(frame: .zero)
+        defer {
+            second.deactivate()
+            PanelClosingColorWell.closePanel()
+        }
+        first.activate(true)
+
+        // What AppKit calls for a Shift-click.
+        second.activate(false)
+
+        XCTAssertFalse(first.isActive)
+        XCTAssertTrue(second.isActive)
+    }
+
     func testTheToolsPaneShowsAWellAndAResetForEachSlot() {
         let host = NSHostingView(rootView: Form { PaletteSettingsSection() }.formStyle(.grouped))
         host.frame = NSRect(x: 0, y: 0, width: 480, height: 400)

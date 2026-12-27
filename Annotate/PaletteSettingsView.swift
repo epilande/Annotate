@@ -156,6 +156,12 @@ final class PanelClosingColorWell: NSColorWell {
     /// deactivates.
     private var windowClose: AnyCancellable?
 
+    /// Shift-click activates a well without deactivating the others, and one pick would then
+    /// change every active slot.
+    override func activate(_ exclusive: Bool) {
+        super.activate(true)
+    }
+
     /// Listens for any window's close, since a publisher keeps its `object` alive: naming this
     /// window there would leak it.
     override func viewDidMoveToWindow() {
