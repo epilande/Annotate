@@ -1550,6 +1550,7 @@ final class OverlayWindowTests: XCTestCase, Sendable {
     }
 
     func testSendEventHoldCommitsOnKeyUp() {
+        window.overlayView.pickerUserDefaultsOverride = TestUserDefaults.create()
         let originalColor = window.overlayView.currentColor
         sendKey("c", type: .keyDown, keyCode: 8)
         XCTAssertTrue(window.isQuickPickerOpen)
