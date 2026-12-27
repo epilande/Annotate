@@ -291,6 +291,33 @@ final class PaletteStoreTests: XCTestCase {
         XCTAssertFalse(NSColorPanel.shared.isVisible)
     }
 
+    func testAWellsMenuResetsOnlyAnEditedSlot() throws {
+        let appDelegate = AppDelegate(userDefaults: defaults)
+        let originalAppDelegate = AppDelegate.shared
+        AppDelegate.shared = appDelegate
+        defer { AppDelegate.shared = originalAppDelegate }
+        appDelegate.palette.setColor(ocean, of: .slot1)
+        let host = NSHostingView(rootView: Form { PaletteSettingsSection() }.formStyle(.grouped))
+        host.frame = NSRect(x: 0, y: 0, width: 480, height: 400)
+        host.layoutSubtreeIfNeeded()
+
+        func menuItem(_ slot: PaletteSlot) throws -> NSMenuItem {
+            func wells(in view: NSView) -> [NSColorWell] {
+                view.subviews.flatMap { [$0 as? NSColorWell].compactMap { $0 } + wells(in: $0) }
+            }
+            let well = wells(in: host).first { $0.accessibilityIdentifier() == "palette.slot\(slot.rawValue)" }
+            return try XCTUnwrap(well?.menu?.items.first)
+        }
+        let edited = try menuItem(.slot1)
+        XCTAssertEqual(edited.title, "Reset to Red")
+        XCTAssertTrue(edited.isEnabled)
+        XCTAssertFalse(try menuItem(.slot2).isEnabled)
+
+        let menu = try XCTUnwrap(edited.menu)
+        menu.performActionForItem(at: 0)
+        XCTAssertFalse(appDelegate.palette.isEdited(.slot1))
+    }
+
     func testTheToolsPaneShowsAWellAndAResetForEachSlot() {
         let host = NSHostingView(rootView: Form { PaletteSettingsSection() }.formStyle(.grouped))
         host.frame = NSRect(x: 0, y: 0, width: 480, height: 400)

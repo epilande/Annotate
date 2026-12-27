@@ -1,8 +1,8 @@
 import Combine
 import SwiftUI
 
-/// The Tools pane's Color Palette section: a color well for each slot, a reset under each one,
-/// and Reset All.
+/// The Tools pane's Color Palette section: a color well for each slot, a reset under each
+/// edited one, and Reset All.
 struct PaletteSettingsSection: View {
     @State private var showResetConfirmation = false
 
@@ -52,14 +52,15 @@ private struct PaletteSlotCell: View {
     let slot: PaletteSlot
     let palette: PaletteStore
 
-    @State private var isHoveringReset = false
-
     var body: some View {
+        let isEdited = palette.isEdited(slot)
         VStack(spacing: 4) {
             PaletteColorWell(
                 color: palette.color(of: slot),
                 label: palette.label(for: slot),
-                identifier: "palette.slot\(slot.rawValue)"
+                identifier: "palette.slot\(slot.rawValue)",
+                resetTitle: "Reset to \(slot.factoryName)",
+                onReset: isEdited ? { palette.reset(slot) } : nil
             ) {
                 palette.setColor($0, of: slot)
             }
@@ -76,14 +77,18 @@ private struct PaletteSlotCell: View {
             } label: {
                 Image(systemName: "arrow.counterclockwise.circle.fill")
                     .font(.body)
-                    .foregroundStyle(isHoveringReset ? .secondary : .tertiary)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .help("Reset to \(slot.factoryName)")
             .accessibilityLabel("Reset \(palette.label(for: slot)) to \(slot.factoryName)")
             .accessibilityIdentifier("palette.slot\(slot.rawValue).reset")
-            .disabled(!palette.isEdited(slot))
-            .onHover { isHoveringReset = $0 }
+            // Hidden rather than removed, so the row keeps its height when a slot is edited.
+            .disabled(!isEdited)
+            .opacity(isEdited ? 1 : 0)
+            .accessibilityHidden(!isEdited)
         }
         .accessibilityElement(children: .contain)
     }
@@ -96,6 +101,9 @@ struct PaletteColorWell: NSViewRepresentable {
     let color: NSColor
     let label: String
     let identifier: String
+    /// The title of the context menu's one item, which is disabled while `onReset` is nil.
+    let resetTitle: String
+    let onReset: (() -> Void)?
     let onPick: (NSColor) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -108,6 +116,13 @@ struct PaletteColorWell: NSViewRepresentable {
         well.target = context.coordinator
         well.action = #selector(Coordinator.colorPicked(_:))
         well.setAccessibilityIdentifier(identifier)
+
+        let reset = NSMenuItem(title: resetTitle, action: #selector(Coordinator.reset), keyEquivalent: "")
+        reset.target = context.coordinator
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(reset)
+        well.menu = menu
         return well
     }
 
@@ -115,6 +130,8 @@ struct PaletteColorWell: NSViewRepresentable {
         // Read so a switch to Dark Mode, which changes the system colors, updates the well.
         _ = context.environment.colorScheme
         well.setAccessibilityLabel(label)
+        well.menu?.items.first?.isEnabled = onReset != nil
+        context.coordinator.onReset = onReset
         context.coordinator.onPick = onPick
         well.effectiveAppearance.performAsCurrentDrawingAppearance {
             context.coordinator.show(color, in: well)
@@ -129,6 +146,7 @@ struct PaletteColorWell: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject {
         var onPick: ((NSColor) -> Void)?
+        var onReset: (() -> Void)?
         /// The color the well last showed, picked by the user or set by the app.
         private var shownColor: NSColor?
 
@@ -144,6 +162,10 @@ struct PaletteColorWell: NSViewRepresentable {
             guard let color = well.color.opaqueSRGB, color != shownColor else { return }
             shownColor = color
             onPick?(color)
+        }
+
+        @objc func reset() {
+            onReset?()
         }
     }
 }
