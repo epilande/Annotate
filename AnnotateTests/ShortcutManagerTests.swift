@@ -252,7 +252,7 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
             XCTAssertEqual(action.defaultBinding, .unassigned, action.displayName)
             XCTAssertTrue(ShortcutKey.newlyEditable.contains(action), action.displayName)
         }
-        XCTAssertEqual(ShortcutKey.color(.slot6).displayName, "Color 6 (Indigo)")
+        XCTAssertEqual(ShortcutKey.color(.slot6).displayName, PaletteStore.current.label(for: .slot6))
         XCTAssertNil(ShortcutKey.colorPicker.paletteSlot)
     }
 
