@@ -154,7 +154,7 @@ struct CursorSettingsView: View {
                 if clickEffectsEnabled || cursorHighlightEnabled {
                     LabeledContent {
                         HStack(spacing: 6) {
-                            ForEach(Array(colorPalette.enumerated()), id: \.offset) { _, color in
+                            ForEach(Array(factoryPalette.enumerated()), id: \.offset) { _, color in
                                 PresetColorButton(
                                     color: color,
                                     isSelected: NSColor(effectColor).isClose(to: color)

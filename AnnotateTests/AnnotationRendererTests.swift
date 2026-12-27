@@ -336,4 +336,62 @@ final class AnnotationRendererTests: XCTestCase {
         XCTAssertEqual(BoardAppearance.hidden.redactionPlaceholderColor, .black)
         XCTAssertEqual(whiteboard.redactionPlaceholderColor, .black)
     }
+
+    func testArrowsAndLinesFadeInTheirBoardColor() throws {
+        let start = NSPoint(x: 20, y: 100)
+        let end = NSPoint(x: 180, y: 100)
+        let blackboard = BoardAppearance(isVisible: true, type: .blackboard)
+        let whiteboard = BoardAppearance(isVisible: true, type: .whiteboard)
+        // The first two swap, and the last is only tinted.
+        let cases: [(NSColor, BoardAppearance)] = [(.black, blackboard), (.white, whiteboard), (.blue, blackboard)]
+
+        for (ink, board) in cases {
+            var arrows = OverlayDocument()
+            arrows.arrows = [Arrow(startPoint: start, endPoint: end, color: ink, lineWidth: 10, creationTime: 0)]
+            var lines = OverlayDocument()
+            lines.lines = [Line(startPoint: start, endPoint: end, color: ink, lineWidth: 10, creationTime: 0)]
+
+            for document in [arrows, lines] {
+                for now in [0.5, 1.5, 1.9] {
+                    let rep = try render(makeRenderer(document, fade: fadeMode, now: now, board: board))
+                    let expected = try XCTUnwrap(fadeMode.alpha(creationTime: 0, at: now))
+                    XCTAssertEqual(
+                        try alpha(in: rep, at: NSPoint(x: 100, y: 100)), expected, accuracy: 0.02, "\(ink) at \(now)")
+                }
+            }
+        }
+    }
+
+    func testBoardsSwapEditedColorsThatWouldDisappearOnThem() {
+        let blackboard = BoardAppearance(isVisible: true, type: .blackboard)
+        let whiteboard = BoardAppearance(isVisible: true, type: .whiteboard)
+        func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor {
+            NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
+        }
+
+        // Black and white in sRGB, as an edited slot stores them, then colors close to them.
+        for dark in [rgb(0, 0, 0), rgb(0.13, 0.13, 0.13), rgb(0.1, 0.05, 0.2)] {
+            XCTAssertEqual(blackboard.adapt(dark), .white, "\(dark)")
+            XCTAssertNotEqual(whiteboard.adapt(dark), .white, "\(dark)")
+            XCTAssertEqual(BoardAppearance.hidden.adapt(dark), dark)
+        }
+        for light in [rgb(1, 1, 1), rgb(0.92, 0.92, 0.92), rgb(1, 0.95, 0.85)] {
+            XCTAssertEqual(whiteboard.adapt(light), .black, "\(light)")
+            XCTAssertNotEqual(blackboard.adapt(light), .black, "\(light)")
+            XCTAssertEqual(BoardAppearance.hidden.adapt(light), light)
+        }
+
+        // Colors with a hue of their own keep it.
+        let navy = blackboard.adapt(rgb(0, 0, 0.5))
+        XCTAssertGreaterThan(navy.blueComponent, navy.redComponent)
+        let yellow = whiteboard.adapt(rgb(1, 1, 0.2))
+        XCTAssertGreaterThan(yellow.redComponent, yellow.blueComponent)
+    }
+
+    func testBoardsSwapOnlyBlackAndWhiteInTheFactoryPalette() {
+        let blackboard = BoardAppearance(isVisible: true, type: .blackboard)
+        let whiteboard = BoardAppearance(isVisible: true, type: .whiteboard)
+        XCTAssertEqual(PaletteSlot.allCases.filter { blackboard.adapt($0.factoryColor) == .white }, [.slot8, .slot9])
+        XCTAssertEqual(PaletteSlot.allCases.filter { whiteboard.adapt($0.factoryColor) == .black }, [.slot8, .slot9])
+    }
 }

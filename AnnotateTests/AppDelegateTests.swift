@@ -513,7 +513,7 @@ final class AppDelegateTests: XCTestCase, Sendable {
             overlayWindow.overlayView.subviews.compactMap { $0 as? QuickPickerView }.first)
         XCTAssertEqual(colorPicker.mode, .color)
         let expectedColorFrame = QuickPickerView.pickerFrame(
-            itemCount: colorPalette.count,
+            itemCount: factoryPalette.count,
             anchor: NSPoint(
                 x: overlayWindow.overlayView.bounds.midX,
                 y: overlayWindow.overlayView.bounds.midY),

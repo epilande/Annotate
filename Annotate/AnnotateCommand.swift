@@ -10,7 +10,7 @@ enum AnnotateCommand: Hashable, Sendable {
     /// Selects the tool and opens the overlay.
     case tool(ToolType)
     /// Sets the annotation color without opening the overlay.
-    case color(PaletteColor)
+    case color(PaletteSlot)
     case clear
     /// Shows or hides the overlay toolbar without opening the overlay.
     case toolbar(CommandSwitch)
@@ -48,7 +48,7 @@ enum AnnotateCommand: Hashable, Sendable {
         case .show: return "/show"
         case .hide: return "/hide"
         case .tool(let tool): return "/tool/\(tool.rawValue)"
-        case .color(let color): return "/color/\(color.slot)"
+        case .color(let slot): return "/color/\(slot.rawValue)"
         case .clear: return "/clear"
         case .toolbar(let target): return "/toolbar/\(target.rawValue)"
         case .fade(let target): return "/fade/\(target.rawValue)"
@@ -92,8 +92,10 @@ enum AnnotateCommand: Hashable, Sendable {
             self = .tool(tool)
         case ("color", let value?):
             // `Int` also takes "+1" and "01", which aren't how a slot is written.
-            guard let slot = Int(value), String(slot) == value, let color = PaletteColor(slot: slot) else { return nil }
-            self = .color(color)
+            guard let number = Int(value), String(number) == value, let slot = PaletteSlot(rawValue: number) else {
+                return nil
+            }
+            self = .color(slot)
         case ("toolbar", let value?):
             guard let target = CommandSwitch(rawValue: value) else { return nil }
             self = .toolbar(target)
@@ -134,11 +136,11 @@ enum AnnotateCommand: Hashable, Sendable {
             // hidden while another display's overlay is open.
             appDelegate.switchTool(to: tool)
             return toolAlreadySet && OverlayState(appDelegate) == before ? .noOp : .ran
-        case .color(let color):
-            let alreadySet = appDelegate.currentColor.isClose(to: color.nsColor)
-            appDelegate.setColor(color.nsColor)
+        case .color(let slot):
+            let alreadySet = appDelegate.palette.selectedSlot == slot
+            appDelegate.palette.select(slot)
             for window in appDelegate.overlayWindows.values where window.isVisible {
-                window.showColorFeedback(color)
+                window.showColorFeedback(slot)
             }
             return alreadySet ? .noOp : .ran
         case .clear:

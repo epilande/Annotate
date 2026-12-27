@@ -1550,6 +1550,7 @@ final class OverlayWindowTests: XCTestCase, Sendable {
     }
 
     func testSendEventHoldCommitsOnKeyUp() {
+        window.overlayView.pickerUserDefaultsOverride = TestUserDefaults.create()
         let originalColor = window.overlayView.currentColor
         sendKey("c", type: .keyDown, keyCode: 8)
         XCTAssertTrue(window.isQuickPickerOpen)
@@ -1566,6 +1567,7 @@ final class OverlayWindowTests: XCTestCase, Sendable {
     }
 
     func testSendEventDigitCommitsPicker() {
+        window.overlayView.pickerUserDefaultsOverride = TestUserDefaults.create()
         tapPickerKey("c", keyCode: 8)
         XCTAssertTrue(window.isQuickPickerOpen)
 
@@ -1573,7 +1575,7 @@ final class OverlayWindowTests: XCTestCase, Sendable {
         waitForPickerToDismiss()
 
         XCTAssertFalse(window.isQuickPickerOpen)
-        XCTAssertTrue(window.overlayView.currentColor.isClose(to: colorPalette[1]))
+        XCTAssertTrue(window.overlayView.currentColor.isClose(to: factoryPalette[1]))
     }
 
     func testSendEventEscapeCancelsPicker() {

@@ -6,51 +6,47 @@ extension KeyboardShortcuts.Name {
     static let toggleAlwaysOnMode = Self("toggleAlwaysOnMode")
 }
 
-/// The annotation colors offered by the color picker, in palette order. Shortcuts actions, links,
-/// and stored color keys name a color by its slot, so reordering cases breaks all three.
-enum PaletteColor: String, CaseIterable, Sendable {
-    case red, orange, yellow
-    case green, cyan, indigo
-    case magenta, white, black
+/// A position in the color palette, 1 to 9. Number keys, Shortcuts actions, links, and stored
+/// color shortcuts all name a color by its slot, whatever color the slot holds. `PaletteStore`
+/// has each slot's current color; the colors here are the ones Annotate ships with.
+enum PaletteSlot: Int, CaseIterable, Sendable {
+    case slot1 = 1, slot2, slot3, slot4, slot5, slot6, slot7, slot8, slot9
 
-    var nsColor: NSColor {
+    /// The color the slot holds until the user edits it, and again after a reset.
+    var factoryColor: NSColor {
         switch self {
-        case .red: return .systemRed
-        case .orange: return .systemOrange
-        case .yellow: return .systemYellow
-        case .green: return .systemGreen
-        case .cyan: return .cyan
-        case .indigo: return .systemIndigo
-        case .magenta: return .magenta
-        case .white: return .white
-        case .black: return .black
+        case .slot1: return .systemRed
+        case .slot2: return .systemOrange
+        case .slot3: return .systemYellow
+        case .slot4: return .systemGreen
+        case .slot5: return .cyan
+        case .slot6: return .systemIndigo
+        case .slot7: return .magenta
+        case .slot8: return .white
+        case .slot9: return .black
         }
     }
 
-    var displayName: String {
-        rawValue.capitalized
-    }
-
-    /// The color's position in the palette, 1 for the first. It doesn't follow the color's
-    /// keyboard shortcut, which the user can change.
-    var slot: Int {
-        Self.allCases.firstIndex(of: self)! + 1
-    }
-
-    /// The color in palette slot `slot`, or nil when there is no such slot.
-    init?(slot: Int) {
-        guard let match = Self.allCases.first(where: { $0.slot == slot }) else { return nil }
-        self = match
-    }
-
-    /// The entry `color` was picked from, matched as the color picker matches its selection.
-    init?(matching color: NSColor) {
-        guard let match = Self.allCases.first(where: { $0.nsColor.isClose(to: color) }) else { return nil }
-        self = match
+    /// What `factoryColor` is called. An edited slot is named for its color: see
+    /// `PaletteStore.name(of:)`.
+    var factoryName: String {
+        switch self {
+        case .slot1: return "Red"
+        case .slot2: return "Orange"
+        case .slot3: return "Yellow"
+        case .slot4: return "Green"
+        case .slot5: return "Cyan"
+        case .slot6: return "Indigo"
+        case .slot7: return "Magenta"
+        case .slot8: return "White"
+        case .slot9: return "Black"
+        }
     }
 }
 
-let colorPalette: [NSColor] = PaletteColor.allCases.map(\.nsColor)
+/// The palette Annotate ships with. The cursor's Effect Color presets always come from it, so
+/// editing a slot never changes them.
+let factoryPalette: [NSColor] = PaletteSlot.allCases.map(\.factoryColor)
 
 /// Seconds an annotation stays at full opacity in Fade Mode before it starts to fade out.
 /// The default is the hold Fade Mode has always used.

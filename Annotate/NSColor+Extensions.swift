@@ -16,6 +16,39 @@ extension NSColor {
             + 0.0722 * rgbColor.blueComponent
     }
 
+    /// Whether the color is black or close enough to disappear on the blackboard. Saturated dark
+    /// colors, such as navy, are not: they keep their hue.
+    var isNearBlack: Bool {
+        guard let rgb = usingColorSpace(.sRGB) else { return false }
+        return max(rgb.redComponent, rgb.greenComponent, rgb.blueComponent) <= 0.25
+    }
+
+    /// Whether the color is white or close enough to disappear on the whiteboard.
+    var isNearWhite: Bool {
+        guard let rgb = usingColorSpace(.sRGB) else { return false }
+        return min(rgb.redComponent, rgb.greenComponent, rgb.blueComponent) >= 0.8
+    }
+
+    /// The color as an edited palette slot stores it: sRGB, opaque, and rounded to 8 bits per
+    /// component, so it reads back from `hex` unchanged. Nil for a color with no sRGB form,
+    /// such as a pattern.
+    var opaqueSRGB: NSColor? {
+        usingColorSpace(.sRGB).flatMap { NSColor(hex: CaptureRecord.hex($0.withAlphaComponent(1))) }
+    }
+
+    /// An opaque sRGB color from `#RRGGBB`. Nil for anything else.
+    convenience init?(hex: String) {
+        let digits = hex.dropFirst()
+        guard hex.hasPrefix("#"), digits.count == 6, digits.allSatisfy(\.isHexDigit),
+            let value = Int(digits, radix: 16)
+        else { return nil }
+        self.init(
+            srgbRed: CGFloat(value >> 16 & 0xff) / 255,
+            green: CGFloat(value >> 8 & 0xff) / 255,
+            blue: CGFloat(value & 0xff) / 255,
+            alpha: 1)
+    }
+
     /// Compares two colors for approximate equality within a small tolerance
     func isClose(to other: NSColor) -> Bool {
         guard let c1 = self.usingColorSpace(.deviceRGB),

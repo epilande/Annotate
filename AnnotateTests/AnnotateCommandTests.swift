@@ -77,21 +77,110 @@ final class AnnotateCommandTests: XCTestCase {
 
     // MARK: - Palette
 
-    func testPaletteColorNamesThePickerColorsInOrder() {
-        XCTAssertEqual(colorPalette, PaletteColor.allCases.map(\.nsColor))
-        XCTAssertEqual(
-            PaletteColor.allCases.map(\.rawValue),
-            ["red", "orange", "yellow", "green", "cyan", "indigo", "magenta", "white", "black"])
-        XCTAssertEqual(PaletteColor.indigo.displayName, "Indigo")
+    func testASlotCommandUsesTheSlotsEditedColor() throws {
+        let edited = NSColor(srgbRed: 0, green: 0.4, blue: 0.8, alpha: 1)
+        appDelegate.palette.setColor(edited, of: .slot4)
+        run(.show)
+
+        let command = try XCTUnwrap(AnnotateCommand(path: "/color/4"))
+        XCTAssertEqual(run(command), .ran)
+
+        for window in appDelegate.overlayWindows.values {
+            assertColor(window.currentColor, isCloseTo: edited)
+        }
+        XCTAssertEqual(feedbackText(on: overlay), "🎨 \(appDelegate.palette.name(of: .slot4))")
+        XCTAssertNotEqual(feedbackText(on: overlay), "🎨 Green")
+        XCTAssertEqual(try SetColorIntent(slot: 4).command, command)
     }
 
-    func testPaletteSlotsCountFromOneInPaletteOrder() {
-        let count = PaletteColor.allCases.count
-        XCTAssertEqual(PaletteColor.allCases.map(\.slot), Array(1...count))
-        XCTAssertEqual((1...count).map { PaletteColor(slot: $0) }, PaletteColor.allCases)
-        for slot in [Int.min, -1, 0, count + 1, Int.max] {
-            XCTAssertNil(PaletteColor(slot: slot), "\(slot)")
+    func testTwoSlotsWithTheSameColorAreStillDifferentSlots() {
+        let same = NSColor(srgbRed: 0.2, green: 0.6, blue: 0.4, alpha: 1)
+        appDelegate.palette.setColor(same, of: .slot2)
+        appDelegate.palette.setColor(same, of: .slot3)
+        run(.color(.slot2))
+
+        XCTAssertEqual(run(.color(.slot3)), .ran)
+        XCTAssertEqual(testDefaults.settings[.selectedColorSlot], .slot3)
+        XCTAssertEqual(run(.color(.slot3)), .noOp)
+    }
+
+    func testEditingTheSelectedSlotUpdatesEveryOverlayLive() {
+        run(.color(.slot4))
+        run(.show)
+        let edited = NSColor(srgbRed: 0.8, green: 0, blue: 0.4, alpha: 1)
+
+        appDelegate.palette.setColor(edited, of: .slot4)
+
+        for window in appDelegate.overlayWindows.values {
+            assertColor(window.currentColor, isCloseTo: edited)
+            assertColor(window.toolbarModel.currentColor, isCloseTo: edited)
         }
+        assertColor(appDelegate.statusIconColor, isCloseTo: edited)
+        assertColor(CursorHighlightManager.shared.annotationColor, isCloseTo: edited)
+
+        appDelegate.palette.reset(.slot4)
+        XCTAssertEqual(overlay.currentColor, .systemGreen)
+    }
+
+    func testEditingAnotherSlotLeavesTheCurrentColor() {
+        run(.show)
+        appDelegate.palette.setColor(NSColor(srgbRed: 0.8, green: 0, blue: 0.4, alpha: 1), of: .slot4)
+
+        XCTAssertEqual(overlay.currentColor, .systemRed)
+        XCTAssertEqual(appDelegate.statusIconColor, .systemRed)
+    }
+
+    func testEditingTheSelectedSlotLeavesThePointerAloneWhileTheOverlayIsHidden() {
+        overlay.overlayView.currentTool = .text
+        NSCursor.arrow.set()
+
+        appDelegate.palette.setColor(.blue, of: .slot1)
+
+        XCTAssertNotEqual(NSCursor.current, .iBeam)
+    }
+
+    func testEditingTheSelectedSlotLeavesThePointerAloneInAlwaysOnMode() {
+        appDelegate.toggleAlwaysOnMode()
+        XCTAssertTrue(overlay.isVisible)
+        XCTAssertTrue(overlay.overlayView.isReadOnlyMode)
+        overlay.overlayView.currentTool = .text
+        NSCursor.arrow.set()
+
+        appDelegate.palette.setColor(.blue, of: .slot1)
+
+        XCTAssertNotEqual(NSCursor.current, .iBeam)
+    }
+
+    func testEditingASlotLeavesDrawnAnnotationsAlone() {
+        run(.show)
+        overlay.overlayView.arrows = [TestFactory.createArrow(color: appDelegate.currentColor)]
+
+        appDelegate.palette.setColor(.blue, of: .slot1)
+
+        XCTAssertEqual(overlay.overlayView.arrows.first?.color, .systemRed)
+    }
+
+    func testAnOpenColorPickerShowsAnEditedSlot() throws {
+        run(.show)
+        let picker = try openPicker("c", keyCode: 8)
+        let edited = NSColor(srgbRed: 0.8, green: 0, blue: 0.4, alpha: 1)
+
+        appDelegate.palette.setColor(edited, of: .slot5)
+
+        let cells = picker.subviews.flatMap(\.subviews).compactMap { $0 as? QuickPickerCellView }
+        XCTAssertEqual(cells.count, 9)
+        assertColor(try XCTUnwrap(cells.first { $0.digit == 5 }).color, isCloseTo: edited)
+        XCTAssertEqual(cells.filter(\.isSelected).map(\.digit), [1])
+        overlay.cancelQuickPicker()
+    }
+
+    func testQuittingStoresAnEditStillWaiting() {
+        appDelegate.palette.setColor(.blue, of: .slot2)
+        XCTAssertNil(testDefaults.rawValue(for: .paletteColors))
+
+        appDelegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+
+        XCTAssertNotNil(testDefaults.rawValue(for: .paletteColors))
     }
 
     func testSwitchResolvesAgainstTheCurrentState() {
@@ -184,27 +273,27 @@ final class AnnotateCommandTests: XCTestCase {
     }
 
     func testColorSetsTheColorWithoutOpeningTheOverlay() {
-        run(.color(.green))
+        run(.color(.slot4))
 
         XCTAssertTrue(visibleOverlays.isEmpty)
         XCTAssertEqual(appDelegate.currentColor, .systemGreen)
         for window in appDelegate.overlayWindows.values {
             XCTAssertEqual(window.currentColor, .systemGreen)
         }
-        XCTAssertTrue(testDefaults.settings[.selectedColor].isClose(to: .systemGreen))
+        XCTAssertTrue(testDefaults.settings[.selectedColorSlot] == .slot4)
         XCTAssertEqual(CursorHighlightManager.shared.annotationColor, .systemGreen)
     }
 
     func testColorShowsItsHUDOnTheOpenOverlay() {
         run(.show)
-        run(.color(.indigo))
+        run(.color(.slot6))
         XCTAssertEqual(feedbackText(on: overlay), "🎨 Indigo")
     }
 
     // MARK: - Per-color shortcuts
 
     func testABoundDigitSetsItsColor() throws {
-        XCTAssertTrue(ShortcutManager.shared.setShortcut("9", for: .color(.indigo)))
+        XCTAssertTrue(ShortcutManager.shared.setShortcut("9", for: .color(.slot6)))
         run(.show)
 
         overlay.sendEvent(try keyDown("8"))
@@ -220,7 +309,7 @@ final class AnnotateCommandTests: XCTestCase {
 
     func testCThenANumberPicksThePaletteSlotWhateverTheColorShortcuts() throws {
         // Green's shortcut is 7, but in the picker 7 is still magenta's slot.
-        XCTAssertTrue(ShortcutManager.shared.setShortcut("7", for: .color(.green)))
+        XCTAssertTrue(ShortcutManager.shared.setShortcut("7", for: .color(.slot4)))
         run(.show)
 
         let picker = try openPicker("c", keyCode: 8)
@@ -228,12 +317,12 @@ final class AnnotateCommandTests: XCTestCase {
 
         overlay.sendEvent(try keyDown("7"))
 
-        XCTAssertTrue(appDelegate.currentColor.isClose(to: PaletteColor.magenta.nsColor))
+        XCTAssertTrue(appDelegate.currentColor.isClose(to: PaletteSlot.slot7.factoryColor))
         overlay.cancelQuickPicker()
     }
 
     func testTheWidthPickerKeepsItsNumbers() throws {
-        XCTAssertTrue(ShortcutManager.shared.setShortcut("2", for: .color(.black)))
+        XCTAssertTrue(ShortcutManager.shared.setShortcut("2", for: .color(.slot9)))
         run(.show)
         overlay.overlayView.currentTool = .pen
 
@@ -263,7 +352,7 @@ final class AnnotateCommandTests: XCTestCase {
     }
 
     func testABoundDigitTypesIntoALabelWithoutChangingTheColor() throws {
-        XCTAssertTrue(ShortcutManager.shared.setShortcut("5", for: .color(.cyan)))
+        XCTAssertTrue(ShortcutManager.shared.setShortcut("5", for: .color(.slot5)))
         let view = try startTypingALabel("Room ")
 
         overlay.sendEvent(try keyDown("5"))
@@ -507,8 +596,8 @@ final class AnnotateCommandTests: XCTestCase {
         XCTAssertEqual(run(.show), .noOp, "Already open")
         XCTAssertEqual(run(.tool(.arrow)), .ran)
         XCTAssertEqual(run(.tool(.arrow)), .noOp)
-        XCTAssertEqual(run(.color(.cyan)), .ran)
-        XCTAssertEqual(run(.color(.cyan)), .noOp)
+        XCTAssertEqual(run(.color(.slot5)), .ran)
+        XCTAssertEqual(run(.color(.slot5)), .noOp)
         XCTAssertEqual(run(.toolbar(.off)), .ran)
         XCTAssertEqual(run(.toolbar(.off)), .noOp)
         XCTAssertEqual(run(.fade(.toggle)), .ran)
@@ -523,7 +612,7 @@ final class AnnotateCommandTests: XCTestCase {
     static let everyCommand: [AnnotateCommand] =
         [.toggle, .show, .hide, .clear]
         + ToolType.allCases.map(AnnotateCommand.tool)
-        + PaletteColor.allCases.map(AnnotateCommand.color)
+        + PaletteSlot.allCases.map(AnnotateCommand.color)
         + CommandSwitch.allCases.flatMap { [.toolbar($0), .fade($0), .board($0)] }
         + CaptureScope.allCases.map(AnnotateCommand.capture)
 
@@ -537,7 +626,7 @@ final class AnnotateCommandTests: XCTestCase {
     func testPathsAreStable() {
         XCTAssertEqual(AnnotateCommand.toggle.path, "/toggle")
         XCTAssertEqual(AnnotateCommand.tool(.highlighter).path, "/tool/highlighter")
-        XCTAssertEqual(AnnotateCommand.color(.indigo).path, "/color/6")
+        XCTAssertEqual(AnnotateCommand.color(.slot6).path, "/color/6")
         XCTAssertEqual(AnnotateCommand.toolbar(.off).path, "/toolbar/off")
         XCTAssertEqual(AnnotateCommand.fade(.toggle).path, "/fade/toggle")
         XCTAssertEqual(AnnotateCommand.board(.on).path, "/board/on")
@@ -549,7 +638,7 @@ final class AnnotateCommandTests: XCTestCase {
         XCTAssertEqual(AnnotateCommand(path: "show"), .show)
         XCTAssertEqual(AnnotateCommand(path: "/show/"), .show)
         XCTAssertEqual(AnnotateCommand(path: "/Tool/Arrow"), .tool(.arrow))
-        XCTAssertEqual(AnnotateCommand(path: "color/1/"), .color(.red))
+        XCTAssertEqual(AnnotateCommand(path: "color/1/"), .color(.slot1))
     }
 
     func testPathParsingRejectsMalformedPaths() {
@@ -1387,7 +1476,7 @@ final class AnnotateCommandTests: XCTestCase {
         appDelegate.captureScreen()
         await finishCaptures()
         run(.hide)
-        appDelegate.setColor(.systemBlue)
+        appDelegate.palette.select(.slot6)
         statusIconShows(.saved, in: .gray)
 
         runConfirmationExpiries()
@@ -1432,7 +1521,7 @@ final class AnnotateCommandTests: XCTestCase {
 
     func testAlwaysOnConfirmationFillsItsRingSolidAndThePencilStaysTranslucent() async throws {
         try useStubCapture()
-        appDelegate.setColor(.magenta)
+        appDelegate.palette.select(.slot7)
         appDelegate.toggleAlwaysOnMode()
         let alwaysOnColor = NSColor.magenta.withAlphaComponent(0.7)
         statusIconShows(nil, in: alwaysOnColor)
@@ -2023,7 +2112,7 @@ final class AnnotateCommandTests: XCTestCase {
         XCTAssertEqual(ShowOverlayIntent().command, .show)
         XCTAssertEqual(HideOverlayIntent().command, .hide)
         XCTAssertEqual(SelectToolIntent(tool: .counter).command, .tool(.counter))
-        XCTAssertEqual(try SetColorIntent(slot: 3).command, .color(.yellow))
+        XCTAssertEqual(try SetColorIntent(slot: 3).command, .color(.slot3))
         XCTAssertEqual(ClearAnnotationsIntent().command, .clear)
         XCTAssertEqual(SetToolbarIntent(state: .off).command, .toolbar(.off))
         XCTAssertEqual(SetFadeModeIntent(state: .on).command, .fade(.on))
@@ -2033,11 +2122,11 @@ final class AnnotateCommandTests: XCTestCase {
     }
 
     func testSetColorIntentTakesPaletteSlotsWhateverTheColorShortcuts() throws {
-        XCTAssertTrue(ShortcutManager.shared.setShortcut("7", for: .color(.green)))
+        XCTAssertTrue(ShortcutManager.shared.setShortcut("7", for: .color(.slot4)))
 
-        let count = PaletteColor.allCases.count
+        let count = PaletteSlot.allCases.count
         XCTAssertEqual(
-            try (1...count).map { try SetColorIntent(slot: $0).command }, PaletteColor.allCases.map(AnnotateCommand.color))
+            try (1...count).map { try SetColorIntent(slot: $0).command }, PaletteSlot.allCases.map(AnnotateCommand.color))
         for slot in [-1, 0, count + 1] {
             XCTAssertThrowsError(try SetColorIntent(slot: slot).command) { error in
                 XCTAssertEqual(error as? AnnotateIntentError, .unknownColorSlot, "\(slot)")
@@ -2047,12 +2136,15 @@ final class AnnotateCommandTests: XCTestCase {
 
     func testSetColorIntentLiteralsMatchThePalette() {
         // The bound can't be read back, so a palette change has to come through here.
-        XCTAssertEqual(PaletteColor.allCases.count, 9, "Update inclusiveRange in SetColorIntent")
-        let slots = PaletteColor.allCases.map { "\($0.slot) \($0.displayName.lowercased())" }.joined(separator: ", ")
+        XCTAssertEqual(PaletteSlot.allCases.count, 9, "Update inclusiveRange in SetColorIntent")
         // Typed, or it resolves to the protocol's optional default.
         let intentDescription: IntentDescription = SetColorIntent.description
         let description = String(localized: intentDescription.descriptionText)
-        XCTAssertTrue(description.contains("palette slot: \(slots)."), description)
+        XCTAssertTrue(description.contains("palette slot, 1 to 9,"), description)
+        let words = Set(description.lowercased().components(separatedBy: CharacterSet.letters.inverted))
+        XCTAssertTrue(
+            words.isDisjoint(with: PaletteSlot.allCases.map { $0.factoryName.lowercased() }),
+            "A slot can hold any color, so the description names none: \(description)")
         XCTAssertEqual(
             String(localized: AnnotateIntentError.unknownColorSlot.localizedStringResource),
             "Choose a color slot from 1 to 9.")
@@ -2061,7 +2153,7 @@ final class AnnotateCommandTests: XCTestCase {
     func testSetColorIntentLeavesTheColorAloneWhenTheSlotIsUnknown() async {
         let before = appDelegate.currentColor
         do {
-            _ = try await SetColorIntent(slot: PaletteColor.allCases.count + 1).perform()
+            _ = try await SetColorIntent(slot: PaletteSlot.allCases.count + 1).perform()
             XCTFail("An unknown slot ran")
         } catch {
             XCTAssertEqual(error as? AnnotateIntentError, .unknownColorSlot)
@@ -2120,7 +2212,7 @@ final class AnnotateCommandTests: XCTestCase {
         startColdLaunch()
         var finished = false
         let task = await startWaitingForLaunch {
-            let result = try await SetColorIntent(slot: PaletteColor.green.slot).perform()
+            let result = try await SetColorIntent(slot: PaletteSlot.slot4.rawValue).perform()
             finished = true
             return result
         }
@@ -2130,8 +2222,8 @@ final class AnnotateCommandTests: XCTestCase {
         finishColdLaunch()
         _ = try await task.value
 
-        XCTAssertTrue(appDelegate.currentColor.isClose(to: PaletteColor.green.nsColor))
-        XCTAssertTrue(testDefaults.settings[.selectedColor].isClose(to: PaletteColor.green.nsColor))
+        XCTAssertTrue(appDelegate.currentColor.isClose(to: PaletteSlot.slot4.factoryColor))
+        XCTAssertTrue(testDefaults.settings[.selectedColorSlot] == .slot4)
         XCTAssertFalse(AppDelegate.hasLaunchWaiters)
     }
 

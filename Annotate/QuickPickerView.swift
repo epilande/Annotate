@@ -116,9 +116,9 @@ final class QuickPickerView: NSView {
     let mode: Mode
     private(set) var selectedIndex: Int
 
-    var selectedColor: NSColor? {
-        guard mode == .color, colorPalette.indices.contains(selectedIndex) else { return nil }
-        return colorPalette[selectedIndex]
+    var selectedSlot: PaletteSlot? {
+        guard mode == .color, PaletteSlot.allCases.indices.contains(selectedIndex) else { return nil }
+        return PaletteSlot.allCases[selectedIndex]
     }
 
     var selectedWidth: CGFloat? {
@@ -134,13 +134,13 @@ final class QuickPickerView: NSView {
     }
 
     var optionCount: Int {
-        mode == .color ? colorPalette.count : options.count
+        mode == .color ? PaletteSlot.allCases.count : options.count
     }
     var previewLaydownAlpha: CGFloat {
         previewTool.laydownAlpha
     }
 
-    private let previewColor: NSColor
+    private let palette: PaletteStore
     private let previewTool: ToolType
     private var cells: [QuickPickerCellView] = []
     private var glass: NSVisualEffectView!
@@ -162,19 +162,19 @@ final class QuickPickerView: NSView {
         mode: Mode,
         anchor: NSPoint,
         within placementBounds: NSRect,
-        currentColor: NSColor,
+        palette: PaletteStore,
         currentWidth: CGFloat,
         currentFontSize: CGFloat = defaultTextAnnotationFontSize,
         currentCounterSize: CGFloat = defaultCounterFontSize,
         previewTool: ToolType
     ) {
         self.mode = mode
-        previewColor = currentColor
+        self.palette = palette
         self.previewTool = previewTool
 
         switch mode {
         case .color:
-            selectedIndex = colorPalette.firstIndex { $0.isClose(to: currentColor) } ?? 0
+            selectedIndex = PaletteSlot.allCases.firstIndex(of: palette.selectedSlot) ?? 0
         case .width:
             selectedIndex = Self.nearestIndex(in: Self.widthOptions, to: currentWidth)
         case .fontSize:
@@ -240,7 +240,7 @@ final class QuickPickerView: NSView {
     }
 
     private static func itemCount(for mode: Mode) -> Int {
-        mode == .color ? colorPalette.count : options(for: mode).count
+        mode == .color ? PaletteSlot.allCases.count : options(for: mode).count
     }
 
     static func pickerFrame(itemCount: Int, anchor: NSPoint, within bounds: NSRect) -> NSRect {
@@ -344,13 +344,21 @@ final class QuickPickerView: NSView {
                     height: Self.cellSize))
             cell.digit = index + 1
             cell.mode = mode
-            cell.color = mode == .color ? colorPalette[index] : previewColor
+            cell.color = mode == .color ? palette.color(of: PaletteSlot.allCases[index]) : palette.selectedColor
             cell.value = mode == .color ? 0 : options[index]
             cell.valueRange = mode == .color ? 0...1 : (options.first ?? 0)...(options.last ?? 1)
             cell.laydownAlpha = previewTool.laydownAlpha
             glass.addSubview(cell)
             cells.append(cell)
         }
+    }
+
+    /// Redraws the picker from the palette, after a slot's color changed while it was open.
+    func refreshColors() {
+        cells.forEach { $0.removeFromSuperview() }
+        cells = []
+        buildCells()
+        refreshSelection()
     }
 
     private func refreshSelection() {

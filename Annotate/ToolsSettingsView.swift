@@ -27,6 +27,8 @@ struct ToolsSettingsView: View {
                 PaneHeader(pane: .tools)
             }
 
+            PaletteSettingsSection()
+
             Section {
                 SettingsSliderRow(
                     title: "Default Text Size",

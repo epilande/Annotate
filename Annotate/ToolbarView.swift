@@ -209,10 +209,8 @@ struct ToolbarView: View {
                 .chipWidth(filling: isVertical)
                 .chipPadding()
             }
-            // The palette's own names. AppKit's `accessibilityName` calls Yellow "vibrant amber".
-            // A stored color from outside the palette still gets AppKit's name.
-            .accessibilityValue(
-                PaletteColor(matching: model.currentColor)?.displayName ?? model.currentColor.accessibilityName)
+            // The same name the palette gives the slot this color came from.
+            .accessibilityValue(ColorName.describe(model.currentColor))
 
             // No value: what the size means (line width, font size, or counter size) depends
             // on the tool, so a width alone would be wrong for some of them.

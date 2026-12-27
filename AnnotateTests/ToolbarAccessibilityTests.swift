@@ -210,11 +210,11 @@ final class ToolbarAccessibilityTests: XCTestCase {
     func testColorChipReadsEveryPaletteColorByItsPaletteName() throws {
         let window = makeOverlay()
         let names = ["Red", "Orange", "Yellow", "Green", "Cyan", "Indigo", "Magenta", "White", "Black"]
-        XCTAssertEqual(PaletteColor.allCases.map(\.displayName), names, "The names the color picker uses")
+        XCTAssertEqual(PaletteSlot.allCases.map(\.factoryName), names, "The names the palette uses")
 
-        for color in PaletteColor.allCases {
-            window.overlayView.currentColor = color.nsColor
-            XCTAssertEqual(try chips(on: window)["toolbar.color"]?.value, color.displayName)
+        for slot in PaletteSlot.allCases {
+            window.overlayView.currentColor = slot.factoryColor
+            XCTAssertEqual(try chips(on: window)["toolbar.color"]?.value, slot.factoryName)
         }
     }
 }

@@ -44,7 +44,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .general: "Activation shortcuts and application behavior"
-        case .tools: "Default sizes for text and counter annotations"
+        case .tools: "Color palette and defaults for annotation tools"
         case .board: "Board background appearance and visibility"
         case .cursor: "Cursor style, spotlight, and click effects"
         case .capture: "Where screenshots go and Screen Recording access"

@@ -126,39 +126,39 @@ enum ShortcutKey: String, CaseIterable {
     case clearAll
     case captureScreen
     case captureArea
-    // One per palette color, in palette order. Unassigned by default (#147). The raw value,
-    // which names the stored preference, is the color's palette slot (`PaletteColor.slot`).
-    case colorRed = "color1"
-    case colorOrange = "color2"
-    case colorYellow = "color3"
-    case colorGreen = "color4"
-    case colorCyan = "color5"
-    case colorIndigo = "color6"
-    case colorMagenta = "color7"
-    case colorWhite = "color8"
-    case colorBlack = "color9"
+    // One per palette slot, in palette order. Unassigned by default (#147). The raw value names
+    // the stored preference.
+    case color1
+    case color2
+    case color3
+    case color4
+    case color5
+    case color6
+    case color7
+    case color8
+    case color9
 
     /// The per-color actions, in palette order.
-    static let colorActions: [ShortcutKey] = PaletteColor.allCases.map(ShortcutKey.color)
+    static let colorActions: [ShortcutKey] = PaletteSlot.allCases.map(ShortcutKey.color)
 
-    /// The action that picks `color`.
-    static func color(_ color: PaletteColor) -> ShortcutKey {
-        switch color {
-        case .red: return .colorRed
-        case .orange: return .colorOrange
-        case .yellow: return .colorYellow
-        case .green: return .colorGreen
-        case .cyan: return .colorCyan
-        case .indigo: return .colorIndigo
-        case .magenta: return .colorMagenta
-        case .white: return .colorWhite
-        case .black: return .colorBlack
+    /// The action that picks `slot`.
+    static func color(_ slot: PaletteSlot) -> ShortcutKey {
+        switch slot {
+        case .slot1: return .color1
+        case .slot2: return .color2
+        case .slot3: return .color3
+        case .slot4: return .color4
+        case .slot5: return .color5
+        case .slot6: return .color6
+        case .slot7: return .color7
+        case .slot8: return .color8
+        case .slot9: return .color9
         }
     }
 
-    /// The palette color this action picks, or nil for every other action.
-    var paletteColor: PaletteColor? {
-        PaletteColor.allCases.first { Self.color($0) == self }
+    /// The palette slot this action picks, or nil for every other action.
+    var paletteSlot: PaletteSlot? {
+        PaletteSlot.allCases.first { Self.color($0) == self }
     }
 
     /// Actions whose default binding arrived after users could already customize shortcuts.
@@ -171,8 +171,7 @@ enum ShortcutKey: String, CaseIterable {
     var defaultBinding: ShortcutBinding {
         switch self {
         case .toggleBackgroundDimming: return .unassigned
-        case .colorRed, .colorOrange, .colorYellow, .colorGreen, .colorCyan, .colorIndigo,
-            .colorMagenta, .colorWhite, .colorBlack:
+        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9:
             return .unassigned
         case .filledRectangle: return ShortcutBinding("r", modifiers: .shift)
         case .filledCircle: return ShortcutBinding("o", modifiers: .shift)
@@ -189,6 +188,8 @@ enum ShortcutKey: String, CaseIterable {
 
     var defaultKey: String { defaultBinding.key }
 
+    /// What Settings and messages call the action. A color's follows its slot's current color.
+    @MainActor
     var displayName: String {
         switch self {
         case .pen: return "Pen"
@@ -216,9 +217,8 @@ enum ShortcutKey: String, CaseIterable {
         case .clearAll: return "Clear All"
         case .captureScreen: return "Capture Screen"
         case .captureArea: return "Capture Area"
-        case .colorRed, .colorOrange, .colorYellow, .colorGreen, .colorCyan, .colorIndigo,
-            .colorMagenta, .colorWhite, .colorBlack:
-            return "\(paletteColor?.displayName ?? "") Color"
+        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9:
+            return paletteSlot.map { PaletteStore.current.label(for: $0) } ?? ""
         }
     }
 }
@@ -307,7 +307,7 @@ class ShortcutManager: @unchecked Sendable {
 
     /// A digit that **Use 1–9 for colors** left alone because another action already had it.
     struct SkippedColorDigit: Equatable {
-        let color: PaletteColor
+        let slot: PaletteSlot
         let digit: String
         /// The display name of the action or global shortcut that has the digit.
         let owner: String
@@ -324,13 +324,13 @@ class ShortcutManager: @unchecked Sendable {
             settings[.shortcut(action)] = .unassigned
         }
         var skipped: [SkippedColorDigit] = []
-        for (index, color) in PaletteColor.allCases.prefix(9).enumerated() {
-            let digit = ShortcutBinding(String(index + 1))
-            guard !setShortcut(digit, for: .color(color)) else { continue }
-            let owner = ShortcutKey.allCases.first { $0 != .color(color) && binding(for: $0) == digit }
+        for slot in PaletteSlot.allCases {
+            let digit = ShortcutBinding(String(slot.rawValue))
+            guard !setShortcut(digit, for: .color(slot)) else { continue }
+            let owner = ShortcutKey.allCases.first { $0 != .color(slot) && binding(for: $0) == digit }
             skipped.append(
                 SkippedColorDigit(
-                    color: color,
+                    slot: slot,
                     digit: digit.key,
                     owner: owner?.displayName ?? globalShortcutConflict(for: digit) ?? ""))
         }
@@ -343,7 +343,7 @@ class ShortcutManager: @unchecked Sendable {
     /// is rejected, as `setShortcut` rejects it.
     @discardableResult
     func setColorShortcut(_ newBinding: ShortcutBinding, for action: ShortcutKey) -> Bool {
-        guard action.paletteColor != nil, !newBinding.key.isEmpty, !newBinding.isReserved,
+        guard action.paletteSlot != nil, !newBinding.key.isEmpty, !newBinding.isReserved,
             globalShortcutConflict(for: newBinding) == nil,
             let other = ShortcutKey.colorActions.first(where: { $0 != action && binding(for: $0) == newBinding })
         else { return setShortcut(newBinding, for: action) }

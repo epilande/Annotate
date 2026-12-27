@@ -235,7 +235,7 @@ final class ModelTests: XCTestCase {
         let lightColors: [NSColor] = [.systemYellow, .cyan, .white]
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
-                for color in colorPalette {
+                for color in factoryPalette {
                     let expected: NSColor = lightColors.contains(color) ? .black : .white
                     let numberColor = CounterAnnotation.filledNumberColor(on: color)
                     XCTAssertEqual(numberColor, expected, "\(color) in \(appearance.rawValue)")

@@ -75,14 +75,14 @@ struct BoardAppearance: Equatable {
 
     static let hidden = BoardAppearance(isVisible: false, type: .whiteboard)
 
-    /// `color` as drawn over this board: black and white swap to stay visible, and other
+    /// `color` as drawn over this board: near-black and near-white swap to stay visible, and other
     /// colors shift slightly toward the board's ink. Unchanged when no board is up.
     func adapt(_ color: NSColor) -> NSColor {
         guard isVisible else { return color }
 
-        if type == .blackboard && color.isEqual(NSColor.black) {
+        if type == .blackboard && color.isNearBlack {
             return NSColor.white
-        } else if type == .whiteboard && color.isEqual(NSColor.white) {
+        } else if type == .whiteboard && color.isNearWhite {
             return NSColor.black
         }
 
@@ -198,13 +198,14 @@ struct AnnotationRenderer {
                 drawArrow(
                     from: arrow.startPoint,
                     to: arrow.endPoint,
-                    color: arrow.color.withAlphaComponent(alpha),
+                    color: arrow.color,
+                    alpha: alpha,
                     lineWidth: arrow.lineWidth
                 )
             }
 
             if let arrow = live?.arrow, isDirty(arrow.redrawBounds) {
-                drawArrow(from: arrow.startPoint, to: arrow.endPoint, color: arrow.color, lineWidth: arrow.lineWidth)
+                drawArrow(from: arrow.startPoint, to: arrow.endPoint, color: arrow.color, alpha: 1, lineWidth: arrow.lineWidth)
             }
 
         case .lines:
@@ -214,13 +215,14 @@ struct AnnotationRenderer {
                 drawLine(
                     from: line.startPoint,
                     to: line.endPoint,
-                    color: line.color.withAlphaComponent(alpha),
+                    color: line.color,
+                    alpha: alpha,
                     lineWidth: line.lineWidth
                 )
             }
 
             if let line = live?.line, isDirty(line.redrawBounds) {
-                drawLine(from: line.startPoint, to: line.endPoint, color: line.color, lineWidth: line.lineWidth)
+                drawLine(from: line.startPoint, to: line.endPoint, color: line.color, alpha: 1, lineWidth: line.lineWidth)
             }
 
         case .penStrokes:
@@ -310,8 +312,8 @@ struct AnnotationRenderer {
 
     // MARK: - Primitives
 
-    private func drawArrow(from start: NSPoint, to end: NSPoint, color: NSColor, lineWidth: CGFloat) {
-        let adaptedColor = board.adapt(color)
+    private func drawArrow(from start: NSPoint, to end: NSPoint, color: NSColor, alpha: CGFloat, lineWidth: CGFloat) {
+        let adaptedColor = board.adapt(color).withAlphaComponent(alpha)
 
         let head = Self.arrowHead(from: start, to: end, lineWidth: lineWidth)
 
@@ -333,8 +335,8 @@ struct AnnotationRenderer {
         trianglePath.fill()
     }
 
-    private func drawLine(from start: NSPoint, to end: NSPoint, color: NSColor, lineWidth: CGFloat) {
-        let adaptedColor = board.adapt(color)
+    private func drawLine(from start: NSPoint, to end: NSPoint, color: NSColor, alpha: CGFloat, lineWidth: CGFloat) {
+        let adaptedColor = board.adapt(color).withAlphaComponent(alpha)
 
         let path = NSBezierPath()
         path.move(to: start)

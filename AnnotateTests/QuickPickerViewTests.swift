@@ -66,13 +66,13 @@ final class QuickPickerViewTests: XCTestCase, Sendable {
     }
 
     func testColorModeExposesAllNineDigitAddressableCells() throws {
-        let picker = makePicker(mode: .color, currentColor: .black)
+        let picker = makePicker(mode: .color, selectedSlot: .slot9)
         XCTAssertEqual(picker.optionCount, 9)
         XCTAssertEqual(picker.selectedIndex, 8)
-        XCTAssertTrue(try XCTUnwrap(picker.selectedColor).isClose(to: .black))
+        XCTAssertEqual(picker.selectedSlot, .slot9)
 
         picker.select(index: 0)
-        XCTAssertTrue(try XCTUnwrap(picker.selectedColor).isClose(to: .systemRed))
+        XCTAssertEqual(picker.selectedSlot, .slot1)
     }
 
     func testSizePreviewUsesActiveToolLaydownAlpha() {
@@ -196,17 +196,20 @@ final class QuickPickerViewTests: XCTestCase, Sendable {
 
     private func makePicker(
         mode: QuickPickerView.Mode,
-        currentColor: NSColor = .systemRed,
+        selectedSlot: PaletteSlot = .slot1,
         currentWidth: CGFloat = 3,
         currentFontSize: CGFloat = defaultTextAnnotationFontSize,
         currentCounterSize: CGFloat = defaultCounterFontSize,
         previewTool: ToolType = .pen
     ) -> QuickPickerView {
-        QuickPickerView(
+        let palette = PaletteStore(settings: TestUserDefaults.create().settings)
+        palette.select(selectedSlot)
+        TestUserDefaults.removeSuite()
+        return QuickPickerView(
             mode: mode,
             anchor: NSPoint(x: 500, y: 300),
             within: NSRect(x: 0, y: 0, width: 1_000, height: 800),
-            currentColor: currentColor,
+            palette: palette,
             currentWidth: currentWidth,
             currentFontSize: currentFontSize,
             currentCounterSize: currentCounterSize,

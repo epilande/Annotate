@@ -129,15 +129,23 @@ final class SettingsStoreTests: XCTestCase {
     }
 
     func testColorShortcutsAreStoredByPaletteSlot() {
-        for color in PaletteColor.allCases {
-            settings[.shortcut(.color(color))] = ShortcutBinding("j")
-            XCTAssertNotNil(defaults.object(forKey: "shortcut.color\(color.slot)"), color.displayName)
+        for slot in PaletteSlot.allCases {
+            settings[.shortcut(.color(slot))] = ShortcutBinding("j")
+            XCTAssertNotNil(defaults.object(forKey: "shortcut.color\(slot.rawValue)"), slot.factoryName)
         }
-        XCTAssertEqual(SettingKey.shortcut(.colorGreen).name, "shortcut.color4")
+        XCTAssertEqual(SettingKey.shortcut(.color4).name, "shortcut.color4")
+    }
+
+    func testPaletteKeysAndEncodings() {
+        settings[.selectedColorSlot] = .slot4
+        settings[.paletteColors] = [.slot2: NSColor(srgbRed: 1, green: 0.8, blue: 0, alpha: 1)]
+
+        XCTAssertEqual(defaults.object(forKey: "SelectedColorSlot") as? Int, 4)
+        XCTAssertEqual(defaults.dictionary(forKey: "PaletteColors") as? [String: String], ["2": "#FFCC00"])
     }
 
     func testEveryPaletteColorRoundTrips() {
-        for color in colorPalette {
+        for color in factoryPalette {
             settings[.selectedColor] = color
             assertColor(settings[.selectedColor], isCloseTo: color)
         }

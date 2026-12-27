@@ -247,13 +247,13 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
     }
     
     func testColorShortcutsAreUnassignedAndFollowThePalette() {
-        XCTAssertEqual(ShortcutKey.colorActions.compactMap(\.paletteColor), PaletteColor.allCases)
+        XCTAssertEqual(ShortcutKey.colorActions.compactMap(\.paletteSlot), PaletteSlot.allCases)
         for action in ShortcutKey.colorActions {
             XCTAssertEqual(action.defaultBinding, .unassigned, action.displayName)
             XCTAssertTrue(ShortcutKey.newlyEditable.contains(action), action.displayName)
         }
-        XCTAssertEqual(ShortcutKey.color(.indigo).displayName, "Indigo Color")
-        XCTAssertNil(ShortcutKey.colorPicker.paletteColor)
+        XCTAssertEqual(ShortcutKey.color(.slot6).displayName, PaletteStore.current.label(for: .slot6))
+        XCTAssertNil(ShortcutKey.colorPicker.paletteSlot)
     }
 
     func testUseDigitsForColorsBindsThePaletteInOrder() {
@@ -263,8 +263,8 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
 
         XCTAssertEqual(manager.assignDigitsToColors(), [])
 
-        for (index, color) in PaletteColor.allCases.enumerated() {
-            XCTAssertEqual(manager.binding(for: .color(color)), ShortcutBinding(String(index + 1)), "\(color)")
+        for slot in PaletteSlot.allCases {
+            XCTAssertEqual(manager.binding(for: .color(slot)), ShortcutBinding(String(slot.rawValue)), "\(slot)")
         }
     }
 
@@ -273,18 +273,18 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
         defer { TestUserDefaults.removeSuite() }
         let manager = ShortcutManager(userDefaults: defaults) { _ in nil }
         XCTAssertTrue(manager.setShortcut("3", for: .pen))
-        XCTAssertTrue(manager.setShortcut("j", for: .color(.yellow)))
+        XCTAssertTrue(manager.setShortcut("j", for: .color(.slot3)))
         // A digit another color holds moves to its own color.
-        XCTAssertTrue(manager.setShortcut("1", for: .color(.orange)))
+        XCTAssertTrue(manager.setShortcut("1", for: .color(.slot2)))
 
         let skipped = manager.assignDigitsToColors()
 
-        XCTAssertEqual(skipped, [.init(color: .yellow, digit: "3", owner: "Pen")])
+        XCTAssertEqual(skipped, [.init(slot: .slot3, digit: "3", owner: "Pen")])
         XCTAssertEqual(manager.binding(for: .pen), ShortcutBinding("3"))
-        XCTAssertEqual(manager.binding(for: .color(.yellow)), ShortcutBinding("j"), "Yellow keeps its binding")
-        XCTAssertEqual(manager.binding(for: .color(.red)), ShortcutBinding("1"))
-        XCTAssertEqual(manager.binding(for: .color(.orange)), ShortcutBinding("2"))
-        XCTAssertEqual(manager.binding(for: .color(.black)), ShortcutBinding("9"))
+        XCTAssertEqual(manager.binding(for: .color(.slot3)), ShortcutBinding("j"), "Yellow keeps its binding")
+        XCTAssertEqual(manager.binding(for: .color(.slot1)), ShortcutBinding("1"))
+        XCTAssertEqual(manager.binding(for: .color(.slot2)), ShortcutBinding("2"))
+        XCTAssertEqual(manager.binding(for: .color(.slot9)), ShortcutBinding("9"))
         XCTAssertEqual(
             ColorShortcutsRow.message(forSkipped: skipped),
             "Left 3 (Pen) alone because it's already assigned.")
@@ -297,19 +297,19 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
         manager.assignDigitsToColors()
 
         let seven = try XCTUnwrap(TestEvents.createKeyEvent(type: .keyDown, keyCode: 26, characters: "7"))
-        let swapped = ShortcutRecordingEventHandler.handle(seven, editingShortcut: .color(.red), manager: manager)
+        let swapped = ShortcutRecordingEventHandler.handle(seven, editingShortcut: .color(.slot1), manager: manager)
 
         XCTAssertNil(swapped.error)
         XCTAssertNil(swapped.editingShortcut)
-        XCTAssertEqual(manager.binding(for: .color(.red)), ShortcutBinding("7"))
-        XCTAssertEqual(manager.binding(for: .color(.magenta)), ShortcutBinding("1"))
+        XCTAssertEqual(manager.binding(for: .color(.slot1)), ShortcutBinding("7"))
+        XCTAssertEqual(manager.binding(for: .color(.slot7)), ShortcutBinding("1"))
 
         // A key another kind of action has is still rejected.
         let pen = try XCTUnwrap(TestEvents.createKeyEvent(type: .keyDown, keyCode: 35, characters: "p"))
-        let rejected = ShortcutRecordingEventHandler.handle(pen, editingShortcut: .color(.red), manager: manager)
+        let rejected = ShortcutRecordingEventHandler.handle(pen, editingShortcut: .color(.slot1), manager: manager)
 
         XCTAssertNotNil(rejected.error)
-        XCTAssertEqual(manager.binding(for: .color(.red)), ShortcutBinding("7"))
+        XCTAssertEqual(manager.binding(for: .color(.slot1)), ShortcutBinding("7"))
         XCTAssertEqual(manager.binding(for: .pen), ShortcutBinding("p"))
     }
 
@@ -318,13 +318,13 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
         defer { TestUserDefaults.removeSuite() }
         let manager = ShortcutManager(userDefaults: defaults) { _ in nil }
         manager.assignDigitsToColors()
-        XCTAssertTrue(manager.setColorShortcut(ShortcutBinding("7"), for: .color(.red)))
-        XCTAssertTrue(manager.setColorShortcut(ShortcutBinding("2"), for: .color(.magenta)))
+        XCTAssertTrue(manager.setColorShortcut(ShortcutBinding("7"), for: .color(.slot1)))
+        XCTAssertTrue(manager.setColorShortcut(ShortcutBinding("2"), for: .color(.slot7)))
 
         XCTAssertEqual(manager.assignDigitsToColors(), [])
 
-        for (index, color) in PaletteColor.allCases.enumerated() {
-            XCTAssertEqual(manager.binding(for: .color(color)), ShortcutBinding(String(index + 1)), "\(color)")
+        for slot in PaletteSlot.allCases {
+            XCTAssertEqual(manager.binding(for: .color(slot)), ShortcutBinding(String(slot.rawValue)), "\(slot)")
         }
     }
 
