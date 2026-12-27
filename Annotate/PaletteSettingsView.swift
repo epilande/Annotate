@@ -30,6 +30,12 @@ struct PaletteSettingsSection: View {
                 .disabled(palette.editedColors.isEmpty)
                 .accessibilityLabel("Reset all colors")
                 .accessibilityIdentifier("palette.resetAll")
+                .alert("Reset All Colors?", isPresented: $showResetConfirmation) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Reset", role: .destructive) { palette.resetAll() }
+                } message: {
+                    Text("This gives all nine colors their defaults back. This action cannot be undone.")
+                }
             }
         } header: {
             SettingsHeader(
@@ -38,12 +44,6 @@ struct PaletteSettingsSection: View {
                 title: "Color Palette",
                 subtitle: "Click a color to change it everywhere you pick colors"
             )
-        }
-        .alert("Reset All Colors?", isPresented: $showResetConfirmation) {
-            Button("Cancel", role: .cancel) {}
-            Button("Reset", role: .destructive) { palette.resetAll() }
-        } message: {
-            Text("This gives all nine colors their defaults back. This action cannot be undone.")
         }
     }
 }
