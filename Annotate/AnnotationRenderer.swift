@@ -75,14 +75,14 @@ struct BoardAppearance: Equatable {
 
     static let hidden = BoardAppearance(isVisible: false, type: .whiteboard)
 
-    /// `color` as drawn over this board: black and white swap to stay visible, and other
+    /// `color` as drawn over this board: near-black and near-white swap to stay visible, and other
     /// colors shift slightly toward the board's ink. Unchanged when no board is up.
     func adapt(_ color: NSColor) -> NSColor {
         guard isVisible else { return color }
 
-        if type == .blackboard && color.isEqual(NSColor.black) {
+        if type == .blackboard && color.isNearBlack {
             return NSColor.white
-        } else if type == .whiteboard && color.isEqual(NSColor.white) {
+        } else if type == .whiteboard && color.isNearWhite {
             return NSColor.black
         }
 

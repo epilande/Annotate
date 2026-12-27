@@ -22,13 +22,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     static weak var shared: AppDelegate?
 
     var statusItem: NSStatusItem!
-    var currentColor: NSColor = .systemRed
+    /// The color annotations are drawn with: the selected palette slot's.
+    var currentColor: NSColor { palette.selectedColor }
     var hotkeyMonitor: Any?
     var overlayWindows: [NSScreen: OverlayWindow] = [:]
     var alwaysOnMode: Bool = false
     var aboutWindow: NSWindow?
     var updaterController: SPUStandardUpdaterController!
     let settings: SettingsStore
+    /// The nine annotation colors and the selected one.
+    private(set) lazy var palette: PaletteStore = {
+        let palette = PaletteStore(settings: settings)
+        palette.onSelectedColorChange = { [weak self] in self?.applySelectedColor() }
+        palette.onColorsChange = { [weak self] in
+            self?.overlayWindows.values.forEach { $0.refreshQuickPickerColors() }
+        }
+        return palette
+    }()
 
     // Cursor Highlight
     var cursorHighlightWindows: [NSScreen: CursorHighlightWindow] = [:]
@@ -165,8 +175,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         SoundPlayer.preload()
         updateDockIconVisibility()
 
-        currentColor = settings[.selectedColor]
-
         // Sync annotation color to cursor highlight manager
         CursorHighlightManager.shared.annotationColor = currentColor
 
@@ -247,6 +255,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         localMouseUpMonitor = nil
         localFlagsChangedMonitor = nil
         captureConfirmation.end()
+        palette.saveIfNeeded()
     }
 
     @MainActor
@@ -710,11 +719,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         showOverlay()
     }
 
-    /// Makes `color` the annotation color: stored, on every overlay, and on the cursor highlight.
+    /// Puts the selected palette color on every overlay and on the cursor highlight, after the
+    /// user picks another slot or edits the selected one. Drawn annotations keep their colors.
     /// The status item only takes it while an overlay is up; gray means the overlay is hidden.
-    func setColor(_ color: NSColor) {
-        settings[.selectedColor] = color
-        currentColor = color
+    private func applySelectedColor() {
+        let color = currentColor
         overlayWindows.values.forEach { $0.currentColor = color }
         if alwaysOnMode {
             updateStatusBarIcon(with: color.withAlphaComponent(0.7))

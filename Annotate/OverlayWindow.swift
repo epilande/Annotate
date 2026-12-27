@@ -116,6 +116,7 @@ class OverlayWindow: NSPanel {
         containerView.addSubview(boardView)
 
         overlayView = OverlayView(frame: containerView.bounds)
+        overlayView.currentColor = overlayView.palette.selectedColor
         // Layer-backed views ignore setNeedsDisplay(_ dirtyRect:). Keep this view un-layered
         // so native-rate freehand can invalidate a padded segment instead of the full overlay.
         overlayView.wantsLayer = false
@@ -661,7 +662,7 @@ class OverlayWindow: NSPanel {
             mode: mode,
             anchor: anchor,
             within: placementBounds,
-            currentColor: overlayView.currentColor,
+            palette: overlayView.palette,
             currentWidth: overlayView.currentLineWidth,
             currentFontSize: selectedLabelFontSize ?? settings[.textFontSize],
             currentCounterSize: settings[.counterFontSize],
@@ -699,8 +700,8 @@ class OverlayWindow: NSPanel {
 
         switch picker.mode {
         case .color:
-            if let color = picker.selectedColor {
-                applyColor(color)
+            if let slot = picker.selectedSlot {
+                applyColor(slot)
             }
         case .width:
             if let width = picker.selectedWidth {
@@ -988,11 +989,10 @@ class OverlayWindow: NSPanel {
             if !chord.isRepeat { AppDelegate.shared?.captureScreen() }
         case .captureArea:
             if !chord.isRepeat { AppDelegate.shared?.captureArea() }
-        case .colorRed, .colorOrange, .colorYellow, .colorGreen, .colorCyan, .colorIndigo,
-            .colorMagenta, .colorWhite, .colorBlack:
+        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9:
             // The same command as Shortcuts and links, so it sets every overlay and shows the HUD.
-            if !chord.isRepeat, let color = action.paletteColor, let appDelegate = AppDelegate.shared {
-                AnnotateCommand.color(color).run(on: appDelegate)
+            if !chord.isRepeat, let slot = action.paletteSlot, let appDelegate = AppDelegate.shared {
+                AnnotateCommand.color(slot).run(on: appDelegate)
             }
         }
         return true
@@ -1024,11 +1024,15 @@ class OverlayWindow: NSPanel {
         return true
     }
 
-    private func applyColor(_ color: NSColor) {
-        AppDelegate.shared?.setColor(color)
-        // The picker's own store and window, in case the delegate doesn't track this overlay.
-        pickerSettings[.selectedColor] = color
-        currentColor = color
+    private func applyColor(_ slot: PaletteSlot) {
+        overlayView.palette.select(slot)
+        // In case the delegate, which passes the color on to its overlays, doesn't track this one.
+        currentColor = overlayView.palette.selectedColor
+    }
+
+    /// Shows an edited palette in a quick picker that is open on this display.
+    func refreshQuickPickerColors() {
+        quickPicker?.refreshColors()
     }
 
     private func dismissQuickPicker() {
@@ -2155,11 +2159,13 @@ class OverlayWindow: NSPanel {
         showFeedback("\(icon) \(text)")
     }
 
-    func showColorFeedback(_ color: PaletteColor) {
+    func showColorFeedback(_ slot: PaletteSlot) {
         let hideToolFeedback = pickerSettings[.hideToolFeedback]
         guard !hideToolFeedback else { return }
         showFeedback(
-            "🎨 \(color.displayName)", lineColor: color.nsColor, lineWidth: overlayView.currentLineWidth)
+            "🎨 \(overlayView.palette.name(of: slot))",
+            lineColor: overlayView.palette.color(of: slot),
+            lineWidth: overlayView.currentLineWidth)
     }
 
     func showToolFeedback(_ tool: ToolType) {

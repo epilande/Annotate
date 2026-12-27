@@ -190,7 +190,7 @@ final class StatusIconConfirmationTests: XCTestCase {
     func testEveryRingColorGetsAGlyphWithAtLeastThreeToOneContrast() throws {
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             try XCTUnwrap(NSAppearance(named: appearance)).performAsCurrentDrawingAppearance {
-                for fill in colorPalette + [.gray] {
+                for fill in factoryPalette + [.gray] {
                     let glyph = ConfirmationIcon.glyphColor(onFill: fill)
                     guard let fillLuminance = ConfirmationIcon.relativeLuminance(of: fill),
                         let glyphLuminance = ConfirmationIcon.relativeLuminance(of: glyph)

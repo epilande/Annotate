@@ -170,8 +170,51 @@ extension SettingKey<Data> {
 }
 
 extension SettingKey<NSColor> {
+    /// The annotation color as versions before editable palettes stored it. Only read, by
+    /// `selectedColorSlot`, to carry the choice over.
     static var selectedColor: Self { .archivedColor("SelectedColor", default: .systemRed) }
     static var clickRippleColor: Self { .archivedColor("ClickRippleColor", default: .systemYellow) }
+}
+
+extension SettingKey<PaletteSlot> {
+    /// The palette slot annotations are drawn with. Until one is stored, it is the slot whose
+    /// factory color `selectedColor` holds. `PaletteStore` is the only reader.
+    static var selectedColorSlot: Self {
+        SettingKey(
+            name: "SelectedColorSlot",
+            defaultValue: .slot1,
+            decode: { defaults, name in
+                if let slot = (defaults.object(forKey: name) as? Int).flatMap(PaletteSlot.init(rawValue:)) {
+                    return slot
+                }
+                let legacy = SettingKey<NSColor>.selectedColor
+                guard let color = legacy.decode(defaults, legacy.name) else { return nil }
+                return PaletteSlot.allCases.first { $0.factoryColor.isClose(to: color) }
+            },
+            encode: { $0.rawValue })
+    }
+}
+
+extension SettingKey<[PaletteSlot: NSColor]> {
+    /// The colors of the palette slots the user has edited, stored as slot number to `#RRGGBB`
+    /// in sRGB. Slots left out hold their factory color. `PaletteStore` is the only reader.
+    static var paletteColors: Self {
+        SettingKey(
+            name: "PaletteColors",
+            defaultValue: [:],
+            decode: { defaults, name in
+                guard let stored = defaults.dictionary(forKey: name) else { return nil }
+                return stored.reduce(into: [:]) { colors, entry in
+                    guard let slot = Int(entry.key).flatMap(PaletteSlot.init(rawValue:)),
+                        let color = (entry.value as? String).flatMap(NSColor.init(hex:))
+                    else { return }
+                    colors[slot] = color
+                }
+            },
+            encode: { colors in
+                Dictionary(uniqueKeysWithValues: colors.map { (String($0.key.rawValue), CaptureRecord.hex($0.value)) })
+            })
+    }
 }
 
 extension SettingKey<[String]> {

@@ -456,9 +456,9 @@ struct ColorShortcutsRow: View {
             }
 
             HStack(spacing: 6) {
-                ForEach(PaletteColor.allCases, id: \.self) { color in
+                ForEach(PaletteSlot.allCases, id: \.self) { slot in
                     ColorShortcutCell(
-                        color: color,
+                        slot: slot,
                         shortcuts: $shortcuts,
                         editingShortcut: $editingShortcut
                     ) { error in
@@ -493,24 +493,25 @@ struct ColorShortcutsRow: View {
 /// One color in `ColorShortcutsRow`: its swatch, with a click-to-record keycap under it.
 /// Right-click clears the shortcut or restores its default.
 private struct ColorShortcutCell: View {
-    let color: PaletteColor
+    let slot: PaletteSlot
     @Binding var shortcuts: [ShortcutKey: String]
     @Binding var editingShortcut: ShortcutKey?
     let onError: (String?) -> Void
 
     @State private var isHoveringKey = false
 
-    private var action: ShortcutKey { .color(color) }
+    private var action: ShortcutKey { .color(slot) }
+    private var color: NSColor { PaletteStore.current.color(of: slot) }
     private var shortcut: String { shortcuts[action] ?? action.defaultBinding.displayValue }
 
     var body: some View {
         VStack(spacing: 4) {
             SwiftUI.Circle()
-                .fill(Color(nsColor: color.nsColor))
+                .fill(Color(nsColor: color))
                 .frame(width: 20, height: 20)
                 .overlay {
                     // White disappears against the light-mode row background without an edge.
-                    if color == .white {
+                    if color.isNearWhite {
                         SwiftUI.Circle().strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1)
                     }
                 }
@@ -548,7 +549,7 @@ private struct ColorShortcutCell: View {
         }
         .frame(minWidth: 32)
         .contentShape(SwiftUI.Rectangle())
-        .help(color.displayName)
+        .help(PaletteStore.current.label(for: slot))
         .contextMenu {
             Button("Clear Shortcut") { perform(.clear) }
                 .disabled(shortcut.isEmpty)

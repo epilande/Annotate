@@ -40,7 +40,7 @@ enum ShortcutRecordingEventHandler {
                 error: "This shortcut is assigned to \(conflict) in General Settings. Change it there first.")
         }
         // A color takes a key another color has by trading with it (#147).
-        let accepted = tool.paletteColor == nil
+        let accepted = tool.paletteSlot == nil
             ? manager.setShortcut(binding, for: tool)
             : manager.setColorShortcut(binding, for: tool)
         guard accepted else {

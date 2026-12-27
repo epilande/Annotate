@@ -93,8 +93,8 @@ final class NSColorExtensionsTests: XCTestCase {
 
     func testIsCloseWithColorPaletteColors() {
         // Verify all palette colors are distinguishable from each other
-        for (i, color1) in colorPalette.enumerated() {
-            for (j, color2) in colorPalette.enumerated() {
+        for (i, color1) in factoryPalette.enumerated() {
+            for (j, color2) in factoryPalette.enumerated() {
                 if i == j {
                     XCTAssertTrue(color1.isClose(to: color2))
                 } else {

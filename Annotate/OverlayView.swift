@@ -321,7 +321,14 @@ class OverlayView: NSView, NSTextFieldDelegate {
     }
 
     /// Test hook. Production always resolves through `AppDelegate.shared` or `.standard`.
-    var pickerUserDefaultsOverride: UserDefaults?
+    var pickerUserDefaultsOverride: UserDefaults? {
+        didSet {
+            paletteOverride = pickerUserDefaultsOverride.map { PaletteStore(settings: SettingsStore(defaults: $0)) }
+        }
+    }
+    private var paletteOverride: PaletteStore?
+    /// The palette this overlay's color picker shows and picks from.
+    var palette: PaletteStore { paletteOverride ?? .current }
 
     /// Mirrors `OverlayWindow.pickerSettings` so the view and the window resolve tool
     /// defaults through the same store.
