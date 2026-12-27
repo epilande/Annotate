@@ -198,13 +198,14 @@ struct AnnotationRenderer {
                 drawArrow(
                     from: arrow.startPoint,
                     to: arrow.endPoint,
-                    color: arrow.color.withAlphaComponent(alpha),
+                    color: arrow.color,
+                    alpha: alpha,
                     lineWidth: arrow.lineWidth
                 )
             }
 
             if let arrow = live?.arrow, isDirty(arrow.redrawBounds) {
-                drawArrow(from: arrow.startPoint, to: arrow.endPoint, color: arrow.color, lineWidth: arrow.lineWidth)
+                drawArrow(from: arrow.startPoint, to: arrow.endPoint, color: arrow.color, alpha: 1, lineWidth: arrow.lineWidth)
             }
 
         case .lines:
@@ -214,13 +215,14 @@ struct AnnotationRenderer {
                 drawLine(
                     from: line.startPoint,
                     to: line.endPoint,
-                    color: line.color.withAlphaComponent(alpha),
+                    color: line.color,
+                    alpha: alpha,
                     lineWidth: line.lineWidth
                 )
             }
 
             if let line = live?.line, isDirty(line.redrawBounds) {
-                drawLine(from: line.startPoint, to: line.endPoint, color: line.color, lineWidth: line.lineWidth)
+                drawLine(from: line.startPoint, to: line.endPoint, color: line.color, alpha: 1, lineWidth: line.lineWidth)
             }
 
         case .penStrokes:
@@ -310,8 +312,8 @@ struct AnnotationRenderer {
 
     // MARK: - Primitives
 
-    private func drawArrow(from start: NSPoint, to end: NSPoint, color: NSColor, lineWidth: CGFloat) {
-        let adaptedColor = board.adapt(color)
+    private func drawArrow(from start: NSPoint, to end: NSPoint, color: NSColor, alpha: CGFloat, lineWidth: CGFloat) {
+        let adaptedColor = board.adapt(color).withAlphaComponent(alpha)
 
         let head = Self.arrowHead(from: start, to: end, lineWidth: lineWidth)
 
@@ -333,8 +335,8 @@ struct AnnotationRenderer {
         trianglePath.fill()
     }
 
-    private func drawLine(from start: NSPoint, to end: NSPoint, color: NSColor, lineWidth: CGFloat) {
-        let adaptedColor = board.adapt(color)
+    private func drawLine(from start: NSPoint, to end: NSPoint, color: NSColor, alpha: CGFloat, lineWidth: CGFloat) {
+        let adaptedColor = board.adapt(color).withAlphaComponent(alpha)
 
         let path = NSBezierPath()
         path.move(to: start)

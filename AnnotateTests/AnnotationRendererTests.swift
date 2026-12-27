@@ -337,6 +337,31 @@ final class AnnotationRendererTests: XCTestCase {
         XCTAssertEqual(whiteboard.redactionPlaceholderColor, .black)
     }
 
+    func testArrowsAndLinesFadeInTheirBoardColor() throws {
+        let start = NSPoint(x: 20, y: 100)
+        let end = NSPoint(x: 180, y: 100)
+        let blackboard = BoardAppearance(isVisible: true, type: .blackboard)
+        let whiteboard = BoardAppearance(isVisible: true, type: .whiteboard)
+        // The first two swap, and the last is only tinted.
+        let cases: [(NSColor, BoardAppearance)] = [(.black, blackboard), (.white, whiteboard), (.blue, blackboard)]
+
+        for (ink, board) in cases {
+            var arrows = OverlayDocument()
+            arrows.arrows = [Arrow(startPoint: start, endPoint: end, color: ink, lineWidth: 10, creationTime: 0)]
+            var lines = OverlayDocument()
+            lines.lines = [Line(startPoint: start, endPoint: end, color: ink, lineWidth: 10, creationTime: 0)]
+
+            for document in [arrows, lines] {
+                for now in [0.5, 1.5, 1.9] {
+                    let rep = try render(makeRenderer(document, fade: fadeMode, now: now, board: board))
+                    let expected = try XCTUnwrap(fadeMode.alpha(creationTime: 0, at: now))
+                    XCTAssertEqual(
+                        try alpha(in: rep, at: NSPoint(x: 100, y: 100)), expected, accuracy: 0.02, "\(ink) at \(now)")
+                }
+            }
+        }
+    }
+
     func testBoardsSwapEditedColorsThatWouldDisappearOnThem() {
         let blackboard = BoardAppearance(isVisible: true, type: .blackboard)
         let whiteboard = BoardAppearance(isVisible: true, type: .whiteboard)
