@@ -270,6 +270,27 @@ final class PaletteStoreTests: XCTestCase {
         XCTAssertTrue(second.isActive)
     }
 
+    func testClickingTheActiveWellClosesTheColorPanel() {
+        let first = PanelClosingColorWell(frame: .zero)
+        let second = PanelClosingColorWell(frame: .zero)
+        defer {
+            second.deactivate()
+            PanelClosingColorWell.closePanel()
+        }
+
+        first.performClick(nil)
+        XCTAssertTrue(first.isActive)
+        XCTAssertTrue(NSColorPanel.shared.isVisible)
+
+        second.performClick(nil)
+        XCTAssertTrue(second.isActive)
+        XCTAssertTrue(NSColorPanel.shared.isVisible, "Moving to another well keeps the panel open")
+
+        second.performClick(nil)
+        XCTAssertFalse(second.isActive)
+        XCTAssertFalse(NSColorPanel.shared.isVisible)
+    }
+
     func testTheToolsPaneShowsAWellAndAResetForEachSlot() {
         let host = NSHostingView(rootView: Form { PaletteSettingsSection() }.formStyle(.grouped))
         host.frame = NSRect(x: 0, y: 0, width: 480, height: 400)

@@ -162,6 +162,25 @@ final class PanelClosingColorWell: NSColorWell {
         super.activate(true)
     }
 
+    override func mouseDown(with event: NSEvent) {
+        closingPanelIfTurnedOff { super.mouseDown(with: event) }
+    }
+
+    /// What the keyboard and VoiceOver use in place of a click.
+    override func performClick(_ sender: Any?) {
+        closingPanelIfTurnedOff { super.performClick(sender) }
+    }
+
+    /// A click on the active well deactivates it but leaves the color panel open, where picks
+    /// would change nothing.
+    private func closingPanelIfTurnedOff(_ click: () -> Void) {
+        let wasActive = isActive
+        click()
+        if wasActive && !isActive {
+            Self.closePanel()
+        }
+    }
+
     /// Listens for any window's close, since a publisher keeps its `object` alive: naming this
     /// window there would leak it.
     override func viewDidMoveToWindow() {

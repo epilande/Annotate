@@ -454,7 +454,7 @@ Settings are organized into a sidebar with six panes: **General**, **Tools**, **
 
 ### Tools
 
-- **Color Palette**: Click any of the nine color slots to change its color with the macOS color picker. The change shows right away in the color picker, the toolbar, and Settings → Shortcuts, and in what you draw next if that slot is selected. Annotations you've already drawn keep their colors. Each slot has a reset under it, and **Reset All** gives every slot its default back. Number keys, Shortcuts actions, and links keep picking the same slot. On a board, colors close to black or white swap as black and white do, so they stay visible.
+- **Color Palette**: Click any of the nine color slots to change its color with the macOS color picker. The change shows right away in the color picker, the toolbar, and Settings → Shortcuts, and in what you draw next if that slot is selected. Annotations you've already drawn keep their colors. Click the slot again to close the color picker. Each slot has a reset under it, and **Reset All** gives every slot its default back. Number keys, Shortcuts actions, and links keep picking the same slot. On a board, colors close to black or white swap as black and white do, so they stay visible.
 - **Default Text Size**: Adjust the default font size for text annotations.
 - **Label background**: Draw new text annotations on a rounded background pill for contrast.
 - **Default Counter Size**: Adjust the default size for counter annotations.
