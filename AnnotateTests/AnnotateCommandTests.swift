@@ -1536,7 +1536,7 @@ final class AnnotateCommandTests: XCTestCase {
 
     func testAlwaysOnConfirmationFillsItsRingSolidAndThePencilStaysTranslucent() async throws {
         try useStubCapture()
-        appDelegate.palette.select(.slot7)
+        appDelegate.palette.select(.slot8)
         appDelegate.toggleAlwaysOnMode()
         let alwaysOnColor = NSColor.magenta.withAlphaComponent(0.7)
         statusIconShows(nil, in: alwaysOnColor)
