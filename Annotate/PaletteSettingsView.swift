@@ -42,7 +42,7 @@ struct PaletteSettingsSection: View {
                 icon: "paintpalette",
                 color: .pink,
                 title: "Color Palette",
-                subtitle: "Click a color to change it everywhere you pick colors"
+                subtitle: "Click a color to edit it. The toolbar, color picker, and shortcuts follow."
             )
         }
     }
