@@ -287,13 +287,13 @@ final class AnnotateCommandTests: XCTestCase {
     func testColorShowsItsHUDOnTheOpenOverlay() {
         run(.show)
         run(.color(.slot6))
-        XCTAssertEqual(feedbackText(on: overlay), "🎨 Indigo")
+        XCTAssertEqual(feedbackText(on: overlay), "🎨 Blue")
     }
 
     // MARK: - Per-color shortcuts
 
     func testABoundDigitSetsItsColor() throws {
-        XCTAssertTrue(ShortcutManager.shared.setShortcut("9", for: .color(.slot6)))
+        XCTAssertTrue(ShortcutManager.shared.setShortcut("9", for: .color(.slot7)))
         run(.show)
 
         overlay.sendEvent(try keyDown("8"))
@@ -308,7 +308,7 @@ final class AnnotateCommandTests: XCTestCase {
     }
 
     func testCThenANumberPicksThePaletteSlotWhateverTheColorShortcuts() throws {
-        // Green's shortcut is 7, but in the picker 7 is still magenta's slot.
+        // Green's shortcut is 7, but in the picker 7 is still indigo's slot.
         XCTAssertTrue(ShortcutManager.shared.setShortcut("7", for: .color(.slot4)))
         run(.show)
 
@@ -326,7 +326,7 @@ final class AnnotateCommandTests: XCTestCase {
         run(.show)
         overlay.sendEvent(try keyDown("0"))
         XCTAssertEqual(appDelegate.palette.selectedSlot, .slot10)
-        XCTAssertEqual(feedbackText(on: overlay), "🎨 Gray")
+        XCTAssertEqual(feedbackText(on: overlay), "🎨 Black")
 
         run(.color(.slot1))
         _ = try openPicker("c", keyCode: 8)

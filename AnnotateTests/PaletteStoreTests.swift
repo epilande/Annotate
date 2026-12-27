@@ -31,7 +31,7 @@ final class PaletteStoreTests: XCTestCase {
         XCTAssertEqual(PaletteSlot.allCases.map(store.color), factoryPalette)
         XCTAssertEqual(
             PaletteSlot.allCases.map(store.name),
-            ["Red", "Orange", "Yellow", "Green", "Cyan", "Indigo", "Magenta", "White", "Black", "Gray"])
+            ["Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Indigo", "Magenta", "White", "Black"])
         XCTAssertEqual(store.selectedSlot, .slot1)
         XCTAssertTrue(store.editedColors.isEmpty)
     }
@@ -62,6 +62,16 @@ final class PaletteStoreTests: XCTestCase {
         }
         defaults.settings[.selectedColor] = NSColor(srgbRed: 0.3, green: 0.2, blue: 0.1, alpha: 1)
         XCTAssertEqual(makeStore().selectedSlot, .slot1, "A color from outside the palette")
+    }
+
+    func testColorsStoredBeforeBlueKeepTheirColor() {
+        let expected: [(NSColor, PaletteSlot)] = [
+            (.cyan, .slot5), (.systemIndigo, .slot7), (.magenta, .slot8), (.white, .slot9), (.black, .slot10),
+        ]
+        for (color, slot) in expected {
+            defaults.settings[.selectedColor] = color
+            XCTAssertEqual(makeStore().selectedSlot, slot)
+        }
     }
 
     func testAStoredSlotWinsOverTheEarlierColor() {
@@ -109,16 +119,16 @@ final class PaletteStoreTests: XCTestCase {
     }
 
     /// What a version with nine slots stored: an edit to each of them, and slot 9 selected.
-    func testNineSlotEditsSurviveAndSlotTenStartsGray() {
+    func testNineSlotEditsSurviveAndSlotTenStartsBlack() {
         let stored = Dictionary(uniqueKeysWithValues: (1...9).map { ("\($0)", "#00000\($0)") })
         defaults.setRawValue(stored, for: .paletteColors)
         defaults.setRawValue(9, for: .selectedColorSlot)
 
         let store = makeStore()
         XCTAssertEqual(store.selectedSlot, .slot9)
-        XCTAssertEqual(store.color(of: .slot10), .systemGray)
+        XCTAssertEqual(store.color(of: .slot10), .black)
         XCTAssertFalse(store.isEdited(.slot10))
-        XCTAssertEqual(store.label(for: .slot10), "Color 10 (Gray)")
+        XCTAssertEqual(store.label(for: .slot10), "Color 10 (Black)")
 
         store.setColor(ocean, of: .slot10)
         store.saveIfNeeded()

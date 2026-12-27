@@ -24,11 +24,11 @@ enum PaletteSlot: Int, CaseIterable, Sendable {
         case .slot3: return .systemYellow
         case .slot4: return .systemGreen
         case .slot5: return .cyan
-        case .slot6: return .systemIndigo
-        case .slot7: return .magenta
-        case .slot8: return .white
-        case .slot9: return .black
-        case .slot10: return .systemGray
+        case .slot6: return .systemBlue
+        case .slot7: return .systemIndigo
+        case .slot8: return .magenta
+        case .slot9: return .white
+        case .slot10: return .black
         }
     }
 
@@ -41,11 +41,11 @@ enum PaletteSlot: Int, CaseIterable, Sendable {
         case .slot3: return "Yellow"
         case .slot4: return "Green"
         case .slot5: return "Cyan"
-        case .slot6: return "Indigo"
-        case .slot7: return "Magenta"
-        case .slot8: return "White"
-        case .slot9: return "Black"
-        case .slot10: return "Gray"
+        case .slot6: return "Blue"
+        case .slot7: return "Indigo"
+        case .slot8: return "Magenta"
+        case .slot9: return "White"
+        case .slot10: return "Black"
         }
     }
 }

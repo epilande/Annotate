@@ -391,7 +391,7 @@ final class AnnotationRendererTests: XCTestCase {
     func testBoardsSwapOnlyBlackAndWhiteInTheFactoryPalette() {
         let blackboard = BoardAppearance(isVisible: true, type: .blackboard)
         let whiteboard = BoardAppearance(isVisible: true, type: .whiteboard)
-        XCTAssertEqual(PaletteSlot.allCases.filter { blackboard.adapt($0.factoryColor) == .white }, [.slot8, .slot9])
-        XCTAssertEqual(PaletteSlot.allCases.filter { whiteboard.adapt($0.factoryColor) == .black }, [.slot8, .slot9])
+        XCTAssertEqual(PaletteSlot.allCases.filter { blackboard.adapt($0.factoryColor) == .white }, [.slot9, .slot10])
+        XCTAssertEqual(PaletteSlot.allCases.filter { whiteboard.adapt($0.factoryColor) == .black }, [.slot9, .slot10])
     }
 }

@@ -242,6 +242,7 @@ class ShortcutManager: @unchecked Sendable {
          globalShortcutProvider: @escaping @MainActor (KeyboardShortcuts.Name) -> KeyboardShortcuts.Shortcut? = KeyboardShortcuts.getShortcut) {
         self.settings = SettingsStore(defaults: userDefaults)
         self.globalShortcutProvider = globalShortcutProvider
+        makeRoomForBlueShortcut()
         // Existing assignments win over newly introduced defaults. Persist the unbound state
         // so clearing the old assignment later does not silently enable a second action.
         // Every other action counts, including other newly editable ones a user already customized.
@@ -253,6 +254,25 @@ class ShortcutManager: @unchecked Sendable {
                 settings[.shortcut(action)] = .unassigned
             }
         }
+    }
+
+    /// Moves the shortcuts 1.9.0 stored for indigo, magenta, white, and black from slots 6 to 9
+    /// to 7 to 10, so each key still picks its color now that blue is slot 6. Runs once.
+    private func makeRoomForBlueShortcut() {
+        guard !settings[.colorShortcutsIncludeBlue] else { return }
+        // Last slot first, so each one is read before it is overwritten.
+        let moves: [(from: ShortcutKey, to: ShortcutKey)] = [
+            (.color9, .color10), (.color8, .color9), (.color7, .color8), (.color6, .color7),
+        ]
+        for (from, to) in moves {
+            if settings.hasValue(for: .shortcut(from)) {
+                settings[.shortcut(to)] = settings[.shortcut(from)]
+            } else {
+                settings.removeValue(for: .shortcut(to))
+            }
+        }
+        settings.removeValue(for: .shortcut(.color6))
+        settings[.colorShortcutsIncludeBlue] = true
     }
 
     func binding(for tool: ShortcutKey) -> ShortcutBinding {
