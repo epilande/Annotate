@@ -426,9 +426,11 @@ class OverlayView: NSView, NSTextFieldDelegate {
             cursorOverride.set()
             return
         }
-        // Show I-beam cursor in text mode when no text field is active. A hidden overlay leaves
-        // the cursor alone: editing the current color in Settings runs this too.
-        if currentTool == .text && activeTextField == nil && window?.isVisible == true {
+        // Show I-beam cursor in text mode when no text field is active, on the overlay taking
+        // input only: editing the current color in Settings runs this too, with the overlay
+        // hidden, in Always-On Mode, or open on another display.
+        if currentTool == .text && activeTextField == nil && !isReadOnlyMode
+            && window?.isVisible == true && window?.isKeyWindow == true {
             NSCursor.iBeam.set()
             return
         }
