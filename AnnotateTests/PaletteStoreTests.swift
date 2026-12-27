@@ -350,9 +350,10 @@ final class PaletteStoreTests: XCTestCase {
             Set(found.map { $0.accessibilityIdentifier() }), Set((1...10).map { "palette.slot\($0)" }))
         XCTAssertTrue(found.allSatisfy { !$0.supportsAlpha })
 
-        // At the pane's narrowest, the wells keep their size and stay clear of each other.
+        // At the pane's narrowest, the wells keep their size, give or take a point of pixel
+        // rounding, and stay clear of each other.
         let frames = found.map { $0.convert($0.bounds, to: host) }.sorted { $0.minX < $1.minX }
-        XCTAssertTrue(frames.allSatisfy { abs($0.width - 32) < 0.5 && host.bounds.contains($0) }, "\(frames)")
+        XCTAssertTrue(frames.allSatisfy { abs($0.width - 32) <= 1 && host.bounds.contains($0) }, "\(frames)")
         for (left, right) in zip(frames, frames.dropFirst()) {
             XCTAssertGreaterThanOrEqual(right.minX - left.maxX, 6, "\(frames)")
         }

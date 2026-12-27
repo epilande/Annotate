@@ -168,7 +168,7 @@ final class AnnotateCommandTests: XCTestCase {
         appDelegate.palette.setColor(edited, of: .slot5)
 
         let cells = picker.subviews.flatMap(\.subviews).compactMap { $0 as? QuickPickerCellView }
-        XCTAssertEqual(cells.count, 9)
+        XCTAssertEqual(cells.count, PaletteSlot.allCases.count)
         assertColor(try XCTUnwrap(cells.first { $0.digit == 5 }).color, isCloseTo: edited)
         XCTAssertEqual(cells.filter(\.isSelected).map(\.digit), [1])
         overlay.cancelQuickPicker()
@@ -659,7 +659,7 @@ final class AnnotateCommandTests: XCTestCase {
     func testPathParsingRejectsMalformedPaths() {
         let invalid = [
             "", "/", "//", "/nope", "/tool", "/tool/", "/tool/brush", "/color", "/color/", "/color/red",
-            "/color/0", "/color/10", "/color/01", "/color/+1", "/color/-1", "/color/1.0", "/color/ 1", "/color/１",
+            "/color/0", "/color/11", "/color/01", "/color/+1", "/color/-1", "/color/1.0", "/color/ 1", "/color/１",
             "/toolbar", "/toolbar/maybe", "/show/now", "/clear/all", "/tool/arrow/extra",
             "//show", "/fade//on", "/capture", "/capture/window",
         ]
