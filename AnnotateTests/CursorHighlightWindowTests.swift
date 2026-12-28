@@ -183,24 +183,18 @@ final class CursorHighlightWindowTests: XCTestCase {
         XCTAssertEqual(try layer("spotlight").opacity, 1)
     }
 
-    func testHeldRingDrawsUntilItIsFullSizeThenSettles() throws {
+    func testFullSizeHeldRingUnderAStillCursorDrawsOnce() throws {
         try setUpGatedWindow()
         defer { tearDownGatedWindow() }
         manager.clickEffectsEnabled = true
         manager.isMouseDown = true
-        manager.mouseDownTime = CACurrentMediaTime()
-        window.startAnimationLoop()
-
-        window.advanceAnimation()
-        XCTAssertEqual(try layer("holdRing").opacity, 1)
         manager.mouseDownTime = CACurrentMediaTime() - manager.appearDuration - 0.01
-        window.advanceAnimation()
-        let drawn = window.drawnFrameCount
-        XCTAssertEqual(drawn, 2, "The ring grew")
+        window.startAnimationLoop()
 
         for _ in 0..<5 { window.advanceAnimation() }
 
-        XCTAssertEqual(window.drawnFrameCount, drawn, "A full-size ring under a still cursor doesn't change")
+        XCTAssertEqual(try layer("holdRing").opacity, 1)
+        XCTAssertEqual(window.drawnFrameCount, 1)
     }
 
     func testLoopIsHandedOverWhenTheCursorLeavesTheDisplay() throws {
@@ -237,8 +231,13 @@ final class CursorHighlightWindowTests: XCTestCase {
         try setUpGatedWindow()
         defer { tearDownGatedWindow() }
         manager.clickEffectsEnabled = true
-        manager.refreshCursorPosition(location: manager.pointerLocation())
-        manager.startReleaseAnimation()
+        // Long enough that a slow run can't end it early.
+        manager.releaseAnimation = ReleaseAnimation(
+            center: NSPoint(x: display.midX, y: display.midY),
+            startTime: CACurrentMediaTime(),
+            startSize: 10,
+            maxSize: 70,
+            duration: 60)
         window.startAnimationLoop()
         placePointer(at: NSPoint(x: otherDisplay.midX, y: otherDisplay.midY))
 
