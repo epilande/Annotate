@@ -1699,8 +1699,14 @@ class OverlayWindow: NSPanel {
         // Commit before the selection and text branches below, which return early.
         commitLiveDrawing()
 
-        if overlayView.fadeMode {
-            startFadeLoop()
+        // Last, once a label drag or resize has ended: a label that expired meanwhile goes now
+        // instead of waiting for the next hold to end.
+        let endsLabelGesture = overlayView.draggedTextAnnotationIndex != nil || overlayView.resizeHandle != nil
+        defer {
+            if overlayView.fadeMode {
+                if endsLabelGesture { overlayView.compactExpiredAnnotations() }
+                startFadeLoop()
+            }
         }
 
         let cursorManager = CursorHighlightManager.shared

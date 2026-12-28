@@ -410,8 +410,8 @@ final class OverlayWindowTests: XCTestCase, Sendable {
         XCTAssertNil(window.fadeTimer)
     }
 
-    /// A label being dragged outlives its fade, so the mouse-up needs a tick to drop it and its
-    /// selection box.
+    /// A label being dragged outlives its fade, so the mouse-up drops it and its selection box,
+    /// even while the timer waits for a newer annotation's hold to end.
     func testLabelThatExpiredDuringADragIsDroppedAfterIt() throws {
         let view = window.overlayView!
         setFadeClock()
@@ -424,13 +424,13 @@ final class OverlayWindowTests: XCTestCase, Sendable {
         XCTAssertEqual(view.textAnnotations.count, 1)
         XCTAssertNil(window.fadeTimer, "Nothing changes until the drag ends")
 
-        window.startFadeLoop()
-        view.draggedTextAnnotationIndex = nil
-        try XCTUnwrap(window.fadeTimer).fire()
+        view.lines = [fadingLine(age: 0)]
+        window.mouseUp(with: try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseUp, location: NSPoint(x: 100, y: 100))))
 
         XCTAssertTrue(view.textAnnotations.isEmpty)
         XCTAssertTrue(view.selectedObjects.isEmpty)
-        XCTAssertNil(window.fadeTimer)
+        try assertWaitsForHold(view.fadeDelay)
     }
 
     /// The whole cycle on the real clock and timer: hold, fade, gone.
