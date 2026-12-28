@@ -439,15 +439,25 @@ class OverlayWindow: NSPanel {
         toolbarPanel?.level = level
     }
 
+    /// Schedules the fade's next tick, replacing one that would come too late. While something is
+    /// fading the timer repeats every `fadeInterval`. While everything is still in its hold,
+    /// nothing changes on screen, so it fires once, when the first hold ends. With nothing left
+    /// to fade it also fires once, to drop a label that expired while it was being dragged,
+    /// resized or edited.
     func startFadeLoop() {
         // A frozen fade draws the same frame every tick.
-        guard fadeTimer == nil, overlayView?.isFadeFrozen != true else { return }
+        guard let overlayView, !overlayView.isFadeFrozen else { return }
+        let wait = overlayView.timeUntilNextFadeChange()
+        let isFading = wait.map { $0 < fadeInterval } ?? false
+        // Only a repeating timer has an interval. One that is already ticking keeps its rhythm.
+        if isFading, let fadeTimer, fadeTimer.isValid, fadeTimer.timeInterval > 0 { return }
+        stopFadeLoop()
         fadeTimer = Timer.scheduledTimer(
-            timeInterval: fadeInterval,
+            timeInterval: max(wait ?? 0, fadeInterval),
             target: self,
             selector: #selector(updateFade),
             userInfo: nil,
-            repeats: true
+            repeats: isFading
         )
     }
 
@@ -459,8 +469,10 @@ class OverlayWindow: NSPanel {
     @objc func updateFade() {
         overlayView.advanceFade()
 
-        // Stop the loop if nothing is actively fading
-        if !overlayView.isAnythingFading() {
+        // Wait for the next change, or stop if nothing is left to fade
+        if overlayView.isAnythingFading() {
+            startFadeLoop()
+        } else {
             stopFadeLoop()
         }
     }

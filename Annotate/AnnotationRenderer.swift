@@ -276,14 +276,14 @@ struct AnnotationRenderer {
                 if index == document.editingTextAnnotationIndex { continue }
                 guard let alpha = fade.alpha(creationTime: annotation.creationTime, at: now) else { continue }
                 let textRect = Self.textRect(for: annotation)
-                guard isDirty(textRect) else { continue }
+                guard isDirty(TextAnnotation.redrawBounds(forTextRect: textRect)) else { continue }
                 drawText(annotation, alpha: alpha, bounds: textRect)
             }
 
         case .counters:
             for counter in document.counterAnnotations where layer.contains(counter.creationTime) {
                 guard let alpha = fade.alpha(creationTime: counter.creationTime, at: now) else { continue }
-                guard isDirty(counter.badgeRect) else { continue }
+                guard isDirty(counter.redrawBounds) else { continue }
                 drawCounter(counter, alpha: alpha)
             }
         }
@@ -655,6 +655,22 @@ extension Line {
 
 extension Circle {
     var redrawBounds: NSRect { AnnotationRenderer.paddedBounds(startPoint, endPoint, padding: lineWidth / 2 + 6) }
+}
+
+extension TextAnnotation {
+    @MainActor var redrawBounds: NSRect {
+        Self.redrawBounds(forTextRect: AnnotationRenderer.textRect(for: self))
+    }
+
+    /// The same bounds from a `textRect(for:)` already at hand, which takes a layout to measure.
+    static func redrawBounds(forTextRect textRect: NSRect) -> NSRect {
+        textRect.insetBy(dx: -6, dy: -6)
+    }
+}
+
+extension CounterAnnotation {
+    /// Padded for a bordered badge's stroke, which reaches past its circle.
+    var redrawBounds: NSRect { badgeRect.insetBy(dx: -(strokeWidth / 2 + 6), dy: -(strokeWidth / 2 + 6)) }
 }
 
 extension DrawingPath {

@@ -899,7 +899,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
     
     /// Pushes the stored Fade Delay to every overlay. Annotations already on screen follow the
-    /// new delay from the next fade tick.
+    /// new delay right away.
     func applyFadeDelay() {
         let delay = settings[.fadeDelay]
         overlayWindows.values.forEach { $0.overlayView.fadeDelay = delay }
