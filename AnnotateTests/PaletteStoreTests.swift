@@ -26,12 +26,12 @@ final class PaletteStoreTests: XCTestCase {
     // MARK: - Slots
 
     func testSlotsCountFromOneAndStartOnTheFactoryPalette() {
-        XCTAssertEqual(PaletteSlot.allCases.map(\.rawValue), Array(1...9))
+        XCTAssertEqual(PaletteSlot.allCases.map(\.rawValue), Array(1...10))
         let store = makeStore()
         XCTAssertEqual(PaletteSlot.allCases.map(store.color), factoryPalette)
         XCTAssertEqual(
             PaletteSlot.allCases.map(store.name),
-            ["Red", "Orange", "Yellow", "Green", "Cyan", "Indigo", "Magenta", "White", "Black"])
+            ["Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Indigo", "Magenta", "White", "Black"])
         XCTAssertEqual(store.selectedSlot, .slot1)
         XCTAssertTrue(store.editedColors.isEmpty)
     }
@@ -62,6 +62,16 @@ final class PaletteStoreTests: XCTestCase {
         }
         defaults.settings[.selectedColor] = NSColor(srgbRed: 0.3, green: 0.2, blue: 0.1, alpha: 1)
         XCTAssertEqual(makeStore().selectedSlot, .slot1, "A color from outside the palette")
+    }
+
+    func testColorsStoredBeforeBlueKeepTheirColor() {
+        let expected: [(NSColor, PaletteSlot)] = [
+            (.cyan, .slot5), (.systemIndigo, .slot7), (.magenta, .slot8), (.white, .slot9), (.black, .slot10),
+        ]
+        for (color, slot) in expected {
+            defaults.settings[.selectedColor] = color
+            XCTAssertEqual(makeStore().selectedSlot, slot)
+        }
     }
 
     func testAStoredSlotWinsOverTheEarlierColor() {
@@ -99,13 +109,31 @@ final class PaletteStoreTests: XCTestCase {
 
     func testUnusableStoredColorsAreDropped() {
         let stored: [String: Any] = [
-            "1": "#112233", "2": "blue", "3": "#12345", "4": 7, "0": "#112233", "10": "#112233", "5": "#+12345",
+            "1": "#112233", "2": "blue", "3": "#12345", "4": 7, "0": "#112233", "11": "#112233", "5": "#+12345",
         ]
         defaults.setRawValue(stored, for: .paletteColors)
         XCTAssertEqual(makeStore().editedColors, [.slot1: NSColor(hex: "#112233")])
 
         defaults.setRawValue("nonsense", for: .paletteColors)
         XCTAssertEqual(makeStore().editedColors, [:])
+    }
+
+    func testEditsToTheFirstNineSlotsLeaveSlotTenBlack() {
+        let stored = Dictionary(uniqueKeysWithValues: (1...9).map { ("\($0)", "#00000\($0)") })
+        defaults.setRawValue(stored, for: .paletteColors)
+        defaults.setRawValue(9, for: .selectedColorSlot)
+
+        let store = makeStore()
+        XCTAssertEqual(store.selectedSlot, .slot9)
+        XCTAssertEqual(store.color(of: .slot10), .black)
+        XCTAssertFalse(store.isEdited(.slot10))
+        XCTAssertEqual(store.label(for: .slot10), "Color 10 (Black)")
+
+        store.setColor(ocean, of: .slot10)
+        store.saveIfNeeded()
+        XCTAssertEqual(
+            defaults.rawValue(for: .paletteColors) as? [String: String],
+            stored.merging(["10": "#0066CC"]) { old, _ in old })
     }
 
     func testADragIsStoredOnce() {
@@ -328,7 +356,15 @@ final class PaletteStoreTests: XCTestCase {
         }
         let found = wells(in: host)
         XCTAssertEqual(
-            Set(found.map { $0.accessibilityIdentifier() }), Set((1...9).map { "palette.slot\($0)" }))
+            Set(found.map { $0.accessibilityIdentifier() }), Set((1...10).map { "palette.slot\($0)" }))
         XCTAssertTrue(found.allSatisfy { !$0.supportsAlpha })
+
+        // At the pane's narrowest, the wells keep their size, give or take a point of pixel
+        // rounding, and stay clear of each other.
+        let frames = found.map { $0.convert($0.bounds, to: host) }.sorted { $0.minX < $1.minX }
+        XCTAssertTrue(frames.allSatisfy { abs($0.width - 32) <= 1 && host.bounds.contains($0) }, "\(frames)")
+        for (left, right) in zip(frames, frames.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(right.minX - left.maxX, 6, "\(frames)")
+        }
     }
 }

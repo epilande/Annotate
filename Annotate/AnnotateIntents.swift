@@ -117,10 +117,10 @@ struct SelectToolIntent: AppIntent, AnnotateCommandIntent {
 struct SetColorIntent: AppIntent, AnnotateCommandIntent {
     static let title: LocalizedStringResource = "Set Color"
     static let description = IntentDescription(
-        "Sets the annotation color to a palette slot, 1 to 9, as numbered in the color picker. Edit the slots' colors in Annotate's Settings, in the Tools pane. Doesn't open the overlay.")
+        "Sets the annotation color to a palette slot, 1 to 10, as numbered in Annotate's Settings, in the Tools pane, where you can edit the slots' colors. Doesn't open the overlay.")
 
     // Xcode only extracts literal bounds, so a test ties them to the palette.
-    @Parameter(title: "Slot", inclusiveRange: (1, 9))
+    @Parameter(title: "Slot", inclusiveRange: (1, 10))
     var slot: Int
 
     static var parameterSummary: some ParameterSummary {

@@ -264,7 +264,7 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
         XCTAssertEqual(manager.assignDigitsToColors(), [])
 
         for slot in PaletteSlot.allCases {
-            XCTAssertEqual(manager.binding(for: .color(slot)), ShortcutBinding(String(slot.rawValue)), "\(slot)")
+            XCTAssertEqual(manager.binding(for: .color(slot)), ShortcutBinding(slot == .slot10 ? "0" : String(slot.rawValue)), "\(slot)")
         }
     }
 
@@ -285,6 +285,7 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
         XCTAssertEqual(manager.binding(for: .color(.slot1)), ShortcutBinding("1"))
         XCTAssertEqual(manager.binding(for: .color(.slot2)), ShortcutBinding("2"))
         XCTAssertEqual(manager.binding(for: .color(.slot9)), ShortcutBinding("9"))
+        XCTAssertEqual(manager.binding(for: .color(.slot10)), ShortcutBinding("0"))
         XCTAssertEqual(
             ColorShortcutsRow.message(forSkipped: skipped),
             "Left 3 (Pen) alone because it's already assigned.")
@@ -320,11 +321,12 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
         manager.assignDigitsToColors()
         XCTAssertTrue(manager.setColorShortcut(ShortcutBinding("7"), for: .color(.slot1)))
         XCTAssertTrue(manager.setColorShortcut(ShortcutBinding("2"), for: .color(.slot7)))
+        XCTAssertTrue(manager.setColorShortcut(ShortcutBinding("0"), for: .color(.slot3)))
 
         XCTAssertEqual(manager.assignDigitsToColors(), [])
 
         for slot in PaletteSlot.allCases {
-            XCTAssertEqual(manager.binding(for: .color(slot)), ShortcutBinding(String(slot.rawValue)), "\(slot)")
+            XCTAssertEqual(manager.binding(for: .color(slot)), ShortcutBinding(slot == .slot10 ? "0" : String(slot.rawValue)), "\(slot)")
         }
     }
 

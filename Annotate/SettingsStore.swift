@@ -65,6 +65,10 @@ extension SettingKey<Bool> {
     /// Whether each saved capture gets a JSON `CaptureRecord` next to its PNG. Off by default.
     static var saveAnnotationData: Self { .bool("SaveAnnotationData") }
 
+    /// Whether color shortcuts are stored by the ten-color palette's slots. Versions up to 1.9.0
+    /// had no blue, so theirs number indigo, magenta, white, and black one lower.
+    static var colorShortcutsIncludeBlue: Self { .bool("ColorShortcutsIncludeBlue") }
+
     static var textBackground: Self { .bool("TextBackgroundOn") }
     /// Whether committing a label switches to the Select tool with that label selected.
     /// Off by default so text mode stays sticky.

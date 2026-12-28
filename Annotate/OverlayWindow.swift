@@ -934,8 +934,8 @@ class OverlayWindow: NSPanel {
                 cancelQuickPicker()
                 return true
             }
-            if let digit = Int(chord.key), (1...picker.optionCount).contains(digit) {
-                picker.select(index: digit - 1)
+            if let index = picker.index(forDigitKey: chord.key) {
+                picker.select(index: index)
                 commitQuickPicker()
                 return true
             }
@@ -989,7 +989,8 @@ class OverlayWindow: NSPanel {
             if !chord.isRepeat { AppDelegate.shared?.captureScreen() }
         case .captureArea:
             if !chord.isRepeat { AppDelegate.shared?.captureArea() }
-        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9:
+        case .color1, .color2, .color3, .color4, .color5, .color6, .color7, .color8, .color9,
+            .color10:
             // The same command as Shortcuts and links, so it sets every overlay and shows the HUD.
             if !chord.isRepeat, let slot = action.paletteSlot, let appDelegate = AppDelegate.shared {
                 AnnotateCommand.color(slot).run(on: appDelegate)

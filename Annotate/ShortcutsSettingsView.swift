@@ -443,7 +443,7 @@ struct ColorShortcutsRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Use 1–9 for colors") {
+                Button("Use number keys for colors") {
                     let skipped = ShortcutManager.shared.assignDigitsToColors()
                     shortcuts = ShortcutManager.shared.allShortcuts
                     editingShortcut = nil
@@ -478,7 +478,7 @@ struct ColorShortcutsRow: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// What **Use 1–9 for colors** reports about the digits it left alone, or nil when it
+    /// What **Use number keys for colors** reports about the digits it left alone, or nil when it
     /// bound every color.
     static func message(forSkipped skipped: [ShortcutManager.SkippedColorDigit]) -> String? {
         guard !skipped.isEmpty else { return nil }

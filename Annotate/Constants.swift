@@ -6,11 +6,15 @@ extension KeyboardShortcuts.Name {
     static let toggleAlwaysOnMode = Self("toggleAlwaysOnMode")
 }
 
-/// A position in the color palette, 1 to 9. Number keys, Shortcuts actions, links, and stored
+/// A position in the color palette, 1 to 10. Number keys, Shortcuts actions, links, and stored
 /// color shortcuts all name a color by its slot, whatever color the slot holds. `PaletteStore`
 /// has each slot's current color; the colors here are the ones Annotate ships with.
 enum PaletteSlot: Int, CaseIterable, Sendable {
-    case slot1 = 1, slot2, slot3, slot4, slot5, slot6, slot7, slot8, slot9
+    case slot1 = 1, slot2, slot3, slot4, slot5, slot6, slot7, slot8, slot9, slot10
+
+    /// The number key that picks the slot: its own number, or 0 for slot 10. Everywhere else,
+    /// slot 10 goes by 10.
+    var digit: Int { rawValue % 10 }
 
     /// The color the slot holds until the user edits it, and again after a reset.
     var factoryColor: NSColor {
@@ -20,10 +24,11 @@ enum PaletteSlot: Int, CaseIterable, Sendable {
         case .slot3: return .systemYellow
         case .slot4: return .systemGreen
         case .slot5: return .cyan
-        case .slot6: return .systemIndigo
-        case .slot7: return .magenta
-        case .slot8: return .white
-        case .slot9: return .black
+        case .slot6: return .systemBlue
+        case .slot7: return .systemIndigo
+        case .slot8: return .magenta
+        case .slot9: return .white
+        case .slot10: return .black
         }
     }
 
@@ -36,10 +41,11 @@ enum PaletteSlot: Int, CaseIterable, Sendable {
         case .slot3: return "Yellow"
         case .slot4: return "Green"
         case .slot5: return "Cyan"
-        case .slot6: return "Indigo"
-        case .slot7: return "Magenta"
-        case .slot8: return "White"
-        case .slot9: return "Black"
+        case .slot6: return "Blue"
+        case .slot7: return "Indigo"
+        case .slot8: return "Magenta"
+        case .slot9: return "White"
+        case .slot10: return "Black"
         }
     }
 }

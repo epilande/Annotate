@@ -59,6 +59,47 @@ final class ShortcutBindingTests: XCTestCase {
         XCTAssertEqual(migrated.binding(for: .increaseSize), ShortcutBinding("]"))
     }
 
+    /// 1.9.0 stored indigo, magenta, white, and black as `shortcut.color6` to `shortcut.color9`.
+    func testColorShortcutsFromBeforeBlueMoveWithTheirColors() {
+        let chord = ShortcutBinding("m", modifiers: [.command, .option])
+        defaults.settings.removeValue(for: .colorShortcutsIncludeBlue)
+        defaults.setRawValue("5", for: .shortcut(.color5))
+        defaults.setRawValue("6", for: .shortcut(.color6))
+        defaults.settings[.shortcut(.color7)] = chord
+        defaults.setRawValue("", for: .shortcut(.color8))
+        defaults.setRawValue("9", for: .shortcut(.color9))
+
+        // The second launch must not move them again.
+        for _ in 1...2 {
+            let migrated = ShortcutManager(userDefaults: defaults) { _ in nil }
+            XCTAssertEqual(migrated.binding(for: .color(.slot5)), ShortcutBinding("5"), "Cyan")
+            XCTAssertEqual(migrated.binding(for: .color(.slot6)), .unassigned, "Blue")
+            XCTAssertEqual(migrated.binding(for: .color(.slot7)), ShortcutBinding("6"), "Indigo")
+            XCTAssertEqual(migrated.binding(for: .color(.slot8)), chord, "Magenta")
+            XCTAssertEqual(migrated.binding(for: .color(.slot9)), .unassigned, "White")
+            XCTAssertEqual(migrated.binding(for: .color(.slot10)), ShortcutBinding("9"), "Black")
+        }
+    }
+
+    func testALoneColorShortcutFromBeforeBlueLeavesItsOldSlotUnassigned() {
+        defaults.settings.removeValue(for: .colorShortcutsIncludeBlue)
+        defaults.setRawValue("m", for: .shortcut(.color7))
+
+        let migrated = ShortcutManager(userDefaults: defaults) { _ in nil }
+
+        XCTAssertEqual(migrated.binding(for: .color(.slot8)), ShortcutBinding("m"), "Magenta")
+        for slot in PaletteSlot.allCases where slot != .slot8 {
+            XCTAssertEqual(migrated.binding(for: .color(slot)), .unassigned, slot.factoryName)
+        }
+    }
+
+    func testColorShortcutsSetOnAFreshInstallStayPut() {
+        XCTAssertTrue(manager.setShortcut("6", for: .color(.slot6)))
+        let relaunched = ShortcutManager(userDefaults: defaults) { _ in nil }
+        XCTAssertEqual(relaunched.binding(for: .color(.slot6)), ShortcutBinding("6"))
+        XCTAssertEqual(relaunched.binding(for: .color(.slot7)), .unassigned)
+    }
+
     func testModifierBindingsPersistAndCompareWholeChord() {
         let chord = ShortcutBinding("p", modifiers: [.command, .option])
         XCTAssertTrue(manager.setShortcut(chord, for: .toggleFade))
