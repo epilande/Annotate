@@ -399,6 +399,11 @@ class OverlayView: NSView, NSTextFieldDelegate {
     }
 
     override func cursorUpdate(with event: NSEvent) {
+        // The pointer just reached this display's overlay, which sends no mouse-moved events, so
+        // the cursor effects here can't count on one to start their animation loop.
+        if CursorHighlightManager.shared.needsAnimationLoop {
+            NotificationCenter.default.post(name: .cursorHighlightNeedsUpdate, object: nil)
+        }
         if let cursorOverride {
             cursorOverride.set()
             return
