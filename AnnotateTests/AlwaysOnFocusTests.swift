@@ -267,6 +267,17 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertEqual(arrowCount, 0)
     }
 
+    /// Always-On overlays are ordered out while Settings asks for Screen Recording.
+    func testClearAllLeavesAHiddenAlwaysOnOverlayAlone() {
+        appDelegate.toggleAlwaysOnMode()
+        addArrow()
+        overlay.orderOut(nil)
+
+        appDelegate.clearAllAnnotations()
+
+        XCTAssertEqual(arrowCount, 1)
+    }
+
     /// Status menu key equivalents are app-wide, so in Settings these keys would otherwise edit
     /// the Always-On drawings behind it.
     func testMenuKeyEquivalentsNeverEditAnAlwaysOnOverlay() throws {

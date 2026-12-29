@@ -1074,7 +1074,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     @objc func clearAllAnnotations() {
         guard canEditOverlayFromMenu,
             let currentScreen = getCurrentScreen(),
-            let overlayWindow = overlayWindows[currentScreen]
+            let overlayWindow = overlayWindows[currentScreen],
+            overlayWindow.isVisible
         else { return }
         overlayWindow.performClearAll()
     }
