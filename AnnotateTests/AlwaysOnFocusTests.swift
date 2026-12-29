@@ -66,12 +66,22 @@ final class AlwaysOnFocusTests: XCTestCase {
         overlay.reportsKey = true
     }
 
-    /// Adds an arrow as an undo step of its own: AppKit groups what one event registers.
+    /// Runs `edit` as an undo step of its own. AppKit groups by event, and inside Annotate.app
+    /// running the run loop doesn't end the test's event.
+    private func undoStep(_ edit: () -> Void) {
+        overlay.undoManager?.groupsByEvent = false
+        overlay.undoManager?.beginUndoGrouping()
+        edit()
+        overlay.undoManager?.endUndoGrouping()
+        overlay.undoManager?.groupsByEvent = true
+    }
+
     private func addArrow() {
-        let arrow = TestFactory.createArrow()
-        overlay.overlayView.arrows.append(arrow)
-        overlay.overlayView.registerUndo(action: .addArrow(arrow))
-        wait(for: 0.01)
+        undoStep {
+            let arrow = TestFactory.createArrow()
+            overlay.overlayView.arrows.append(arrow)
+            overlay.overlayView.registerUndo(action: .addArrow(arrow))
+        }
     }
 
     private func key(_ characters: String, _ keyCode: UInt16, _ modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
@@ -228,13 +238,15 @@ final class AlwaysOnFocusTests: XCTestCase {
         let fadeMode = testDefaults.settings[.fadeMode]
         appDelegate.toggleFadeMode(fadeItem)
         XCTAssertEqual(testDefaults.settings[.fadeMode], !fadeMode)
-        appDelegate.clearAllAnnotations()
+        undoStep { appDelegate.clearAllAnnotations() }
         XCTAssertEqual(arrowCount, 0)
-        wait(for: 0.01)
 
         XCTAssertTrue(appDelegate.validateMenuItem(try menuItem(#selector(AppDelegate.undo))))
         appDelegate.undo()
         XCTAssertEqual(arrowCount, 1, "The menu's Undo brings back what its Clear All took")
+        XCTAssertTrue(appDelegate.validateMenuItem(try menuItem(#selector(AppDelegate.redo))))
+        appDelegate.redo()
+        XCTAssertEqual(arrowCount, 0)
     }
 
     /// Status menu key equivalents are app-wide, so in Settings these keys would otherwise edit
@@ -251,18 +263,26 @@ final class AlwaysOnFocusTests: XCTestCase {
         overlay.overlayView.undo()
         let fadeMode = testDefaults.settings[.fadeMode]
 
-        for event in [
-            try key(" ", 49), try key("\u{7F}", 51, .option), try key("z", 6, .command),
-            try key("Z", 6, [.command, .shift]),
-        ] {
+        let space = try key(" ", 49)
+        // The character the Clear All item is bound to (see `menuKeyEquivalent`).
+        let optionDelete = try key("\u{8}", 51, .option)
+        let undo = try key("z", 6, .command)
+        let redo = try key("Z", 6, [.command, .shift])
+        for event in [space, optionDelete, undo, redo] {
             _ = menu.performKeyEquivalent(with: event)
             XCTAssertEqual(testDefaults.settings[.fadeMode], fadeMode, "\(event)")
             XCTAssertEqual(arrowCount, 1, "\(event)")
         }
 
-        // With the interactive overlay up, the same key still reaches its item.
-        appDelegate.toggleOverlay()
-        _ = menu.performKeyEquivalent(with: try key("z", 6, .command))
+        // With the interactive overlay key, the same events do reach their items.
+        openOverlayWithTheKeyboard()
+        _ = menu.performKeyEquivalent(with: undo)
+        XCTAssertEqual(arrowCount, 0)
+        _ = menu.performKeyEquivalent(with: redo)
+        XCTAssertEqual(arrowCount, 1)
+        _ = menu.performKeyEquivalent(with: space)
+        XCTAssertEqual(testDefaults.settings[.fadeMode], !fadeMode)
+        _ = menu.performKeyEquivalent(with: optionDelete)
         XCTAssertEqual(arrowCount, 0)
     }
 
@@ -284,7 +304,7 @@ private final class AlwaysOnRecordingOverlayWindow: OverlayWindow {
     var reportsKey = false
     override var isKeyWindow: Bool { reportsKey }
 
-    /// How many overlays could become key when this one was ordered out while key. Nil until then.
+    /// How many overlays could become key when this one gave up the keyboard. Nil until then.
     private(set) var overlaysThatCouldTakeTheKeyboard: Int?
     /// Nil until something asks this overlay to become key.
     var couldBecomeKeyWhenAsked: Bool?
