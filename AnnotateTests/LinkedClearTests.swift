@@ -224,6 +224,32 @@ final class LinkedClearTests: XCTestCase {
         XCTAssertTrue(arrows(on: second).isEmpty, "Only the first display's own clear came back")
     }
 
+    func testSelectClickKeepsTheLinkAndADragEndsIt() throws {
+        draw(on: first)
+        let secondArrow = draw(on: second)
+        XCTAssertTrue(clear([first, second]))
+        // Not a step of its own, so the clear stays this display's next undo.
+        first.overlayView.arrows = [
+            TestFactory.createArrow(start: NSPoint(x: 300, y: 300), end: NSPoint(x: 400, y: 300))
+        ]
+        first.overlayView.currentTool = .select
+
+        try first.sendMouseGesture(from: NSPoint(x: 350, y: 300))
+        XCTAssertEqual(first.overlayView.selectedObjects, [.arrow(index: 0)])
+        XCTAssertNotNil(first.overlayView.clearLink, "A click changes nothing, so the clear stays linked")
+
+        first.overlayView.undo()
+        XCTAssertEqual(arrows(on: second), [secondArrow], "The clear still comes back on both displays")
+        first.overlayView.redo()
+        XCTAssertTrue(arrows(on: second).isEmpty)
+
+        first.overlayView.arrows = [
+            TestFactory.createArrow(start: NSPoint(x: 300, y: 300), end: NSPoint(x: 400, y: 300))
+        ]
+        try first.sendMouseGesture(from: NSPoint(x: 350, y: 300), by: NSPoint(x: 40, y: 20))
+        XCTAssertNil(first.overlayView.clearLink, "A real move is a new step")
+    }
+
     // MARK: - One display
 
     func testAClearThatEmptiesOneDisplayIsNotLinked() {
