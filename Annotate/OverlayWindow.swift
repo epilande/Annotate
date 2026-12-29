@@ -376,6 +376,13 @@ class OverlayWindow: NSPanel {
         super.orderOut(sender)
     }
 
+    /// Orders the overlay out only to stop being the key window, before the caller orders it front
+    /// again: a window that stays on screen stays key, even once it can't become key. Unlike
+    /// `orderOut(_:)`, keeps the redactions' samples, since the overlay isn't going away.
+    func releaseKeyboard() {
+        super.orderOut(nil)
+    }
+
     /// The overlay is resized on every show and whenever the display layout changes. AppKit
     /// moves the toolbar panel with its parent, so the bar only needs the width it may occupy
     /// and its clamp refreshed against the new frame.
@@ -477,7 +484,9 @@ class OverlayWindow: NSPanel {
         }
     }
 
-    override var canBecomeKey: Bool { true }
+    /// Always-On overlays are read-only, so they never take the keyboard from the user's app, even
+    /// when AppKit looks for another window to make key, as when Settings closes.
+    override var canBecomeKey: Bool { overlayView?.isReadOnlyMode != true }
 
     override var canBecomeMain: Bool { false }
 
@@ -654,7 +663,7 @@ class OverlayWindow: NSPanel {
         activationKey: String? = nil,
         activationKeyCode: UInt16? = nil
     ) {
-        guard quickPicker == nil, regionPicker == nil else { return }
+        guard quickPicker == nil, regionPicker == nil, !overlayView.isReadOnlyMode else { return }
 
         discardLiveDrawing()
 
@@ -1110,6 +1119,9 @@ class OverlayWindow: NSPanel {
         isCenterModeActive = wasOptionPressedOnMouseDown
         wasShiftPressedOnMouseDown = event.modifierFlags.contains(.shift)
         isShiftConstraintActive = wasShiftPressedOnMouseDown
+        // Shift+Esc gives up the keyboard with Shift still down, so its release never arrives here.
+        isOptionCurrentlyPressed = wasOptionPressedOnMouseDown
+        isShiftCurrentlyPressed = wasShiftPressedOnMouseDown
         let clickCount = event.clickCount
         let shiftPressed = event.modifierFlags.contains(.shift)
 
@@ -1802,6 +1814,9 @@ class OverlayWindow: NSPanel {
     }
 
     override func keyDown(with event: NSEvent) {
+        // Read-only (Always-On) mode owns no keyboard input: a stray key must never edit the
+        // annotations or change modes.
+        guard !overlayView.isReadOnlyMode else { return }
         guard let chord = KeyChord(event: event) else {
             super.keyDown(with: event)
             return
@@ -2462,6 +2477,7 @@ class OverlayWindow: NSPanel {
     // MARK: - Keyboard Commands for Copy/Paste/Cut/Duplicate
     
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard !overlayView.isReadOnlyMode else { return false }
         guard let chord = KeyChord(event: event) else {
             return super.performKeyEquivalent(with: event)
         }

@@ -452,6 +452,36 @@ final class LinkFocusHandoffTests: XCTestCase {
         XCTAssertTrue(activated.isEmpty)
     }
 
+    // MARK: - An overlay giving up the keyboard
+
+    func testReturnFocusGoesToTheAppAnnotateTookItFrom() {
+        activateAnnotate(from: previousApp)
+        deliver(leavingOverlayOpen: true)
+        settle()
+        XCTAssertTrue(activated.isEmpty)
+
+        handoff.returnFocus()
+
+        XCTAssertEqual(activated, [previousApp])
+    }
+
+    func testReturnFocusGoesToTheAppFromBeforeLaunch() {
+        handoff.noteLaunch(previousApp: previousApp)
+
+        handoff.returnFocus()
+
+        XCTAssertEqual(activated, [previousApp])
+    }
+
+    func testReturnFocusLeavesTheUsersAppAloneWhileAnnotateIsInactive() {
+        activateAnnotate(from: previousApp)
+        resignActive()
+
+        handoff.returnFocus()
+
+        XCTAssertTrue(activated.isEmpty)
+    }
+
     // MARK: - Window list
 
     func testTheTopmostWindowOwnerIsNeverAnnotateItself() {
