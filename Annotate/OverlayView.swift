@@ -3362,7 +3362,24 @@ class OverlayView: NSView, NSTextFieldDelegate {
         }
     }
     
+    /// Whether two `getObjectPosition` values differ by more than rounding. A drag that ends where
+    /// it began can leave a coordinate off by a tiny fraction.
+    private static func positionChanged(from oldPos: Any, to newPos: Any) -> Bool {
+        func points(_ position: Any) -> [NSPoint] {
+            switch position {
+            case let point as NSPoint: return [point]
+            case let ends as (NSPoint, NSPoint): return [ends.0, ends.1]
+            case let points as [NSPoint]: return points
+            default: return []
+            }
+        }
+        return zip(points(oldPos), points(newPos)).contains { hypot($1.x - $0.x, $1.y - $0.y) > 0.001 }
+    }
+
+    /// Registers undoing a move. A plain click passes the same position twice and adds no step, so
+    /// it keeps the redo stack and any linked Clear All.
     func registerMoveUndo(object: SelectedObject, from oldPos: Any, to newPos: Any) {
+        guard Self.positionChanged(from: oldPos, to: newPos) else { return }
         switch object {
         case .arrow(let index):
             if let oldPositions = oldPos as? (NSPoint, NSPoint),
