@@ -126,6 +126,29 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertTrue(activated.isEmpty, "The user's app was active all along")
     }
 
+    /// Shift+Esc hands the keyboard over with Shift still down, so the overlay never sees its
+    /// release. The next drag has to notice Shift anyway.
+    func testShiftConstrainsTheFirstDragAfterShiftEscape() throws {
+        func shiftDown() throws -> NSEvent {
+            try XCTUnwrap(TestEvents.createKeyEvent(type: .flagsChanged, keyCode: 56, modifierFlags: .shift))
+        }
+        openOverlayWithTheKeyboard()
+        overlay.flagsChanged(with: try shiftDown())
+        overlay.sendEvent(try key("\u{1B}", 53, .shift))
+        appDelegate.toggleOverlay()
+        overlay.overlayView.currentTool = .line
+
+        overlay.mouseDown(
+            with: try XCTUnwrap(TestEvents.createMouseEvent(type: .leftMouseDown, location: NSPoint(x: 100, y: 100))))
+        overlay.flagsChanged(with: try shiftDown())
+        overlay.mouseDragged(
+            with: try XCTUnwrap(
+                TestEvents.createMouseEvent(
+                    type: .leftMouseDragged, location: NSPoint(x: 200, y: 110), modifierFlags: .shift)))
+
+        XCTAssertEqual(try XCTUnwrap(overlay.overlayView.currentLine).endPoint.y, 100, accuracy: 0.01)
+    }
+
     func testEnteringAlwaysOnWithoutTheKeyboardNeverOrdersTheOverlayOut() {
         appDelegate.toggleAlwaysOnMode()
 

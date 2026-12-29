@@ -1119,6 +1119,9 @@ class OverlayWindow: NSPanel {
         isCenterModeActive = wasOptionPressedOnMouseDown
         wasShiftPressedOnMouseDown = event.modifierFlags.contains(.shift)
         isShiftConstraintActive = wasShiftPressedOnMouseDown
+        // Shift+Esc gives up the keyboard with Shift still down, so its release never arrives here.
+        isOptionCurrentlyPressed = wasOptionPressedOnMouseDown
+        isShiftCurrentlyPressed = wasShiftPressedOnMouseDown
         let clickCount = event.clickCount
         let shiftPressed = event.modifierFlags.contains(.shift)
 
