@@ -936,8 +936,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         // The overlay takes the keyboard without activating Annotate, so the user's app usually
         // has it again by now. A link, the Dock icon, or a Control+Option click on the status item
         // does activate Annotate, whether or not an overlay is open, which would leave it in front
-        // with nothing to type in. Settings or About, if open, gets the keyboard instead.
-        guard !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        // with nothing to type in. Settings or About, if open, gets the keyboard instead. So does
+        // an overlay that a link or Shortcut opens right after launch restores Always-On.
+        guard isReadyForActions,
+              !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain })
+        else { return }
         linkFocusHandoff?.returnFocus()
     }
     

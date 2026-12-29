@@ -23,16 +23,10 @@ final class AlwaysOnFocusTests: XCTestCase {
         appDelegate = AppDelegate(userDefaults: testDefaults)
         appDelegate.applicationDidFinishLaunching(
             Notification(name: NSApplication.didFinishLaunchingNotification))
+        waitForLaunch()
         activated = []
         isAnnotateActive = false
-        let handoff = LinkFocusHandoff(
-            workspaceCenter: NotificationCenter(),
-            appCenter: NotificationCenter(),
-            ownProcessIdentifier: -1,
-            isActive: { [unowned self] in isAnnotateActive },
-            activate: { [unowned self] in activated.append($0) })
-        handoff.noteLaunch(previousApp: .current)
-        appDelegate.linkFocusHandoff = handoff
+        appDelegate.linkFocusHandoff = makeHandoff()
 
         let screen = NSScreen.screens[0]
         appDelegate.pointerLocationOverride = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
@@ -57,6 +51,24 @@ final class AlwaysOnFocusTests: XCTestCase {
         TestUserDefaults.removeSuite()
         testDefaults = nil
         super.tearDown()
+    }
+
+    private func makeHandoff() -> LinkFocusHandoff {
+        let handoff = LinkFocusHandoff(
+            workspaceCenter: NotificationCenter(),
+            appCenter: NotificationCenter(),
+            ownProcessIdentifier: -1,
+            isActive: { [unowned self] in isAnnotateActive },
+            activate: { [unowned self] in activated.append($0) })
+        handoff.noteLaunch(previousApp: .current)
+        return handoff
+    }
+
+    /// Launch finishes on a later run-loop pass, after it restores Always-On.
+    private func waitForLaunch() {
+        let deadline = Date().addingTimeInterval(10)
+        while !appDelegate.isReadyForActions && Date() < deadline { wait(for: 0.01) }
+        XCTAssertTrue(appDelegate.isReadyForActions)
     }
 
     /// Opens the interactive overlay as its shortcut does, holding the keyboard. XCTest can't make
@@ -132,8 +144,8 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertEqual(activated, [NSRunningApplication.current])
     }
 
-    /// Annotate can be active with no overlay open: from launch, the Dock icon, or a
-    /// Control+Option click on the status item.
+    /// Annotate can be active with no overlay open: from the Dock icon, or a Control+Option
+    /// click on the status item.
     func testEnteringAlwaysOnFromTheMenuWithTheOverlayClosedHandsFocusBack() throws {
         isAnnotateActive = true
         XCTAssertFalse(overlay.isVisible)
@@ -144,6 +156,24 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertTrue(appDelegate.alwaysOnMode)
         XCTAssertTrue(overlay.isVisible)
         XCTAssertEqual(activated, [NSRunningApplication.current])
+    }
+
+    /// A link that launches Annotate opens the overlay right after launch restores Always-On, so
+    /// handing focus back in between would take the keyboard from it.
+    func testRestoringAlwaysOnAtLaunchHandsNothingBack() throws {
+        appDelegate.tearDownAfterLaunch()
+        testDefaults.settings[.alwaysOnMode] = true
+        isAnnotateActive = true
+        appDelegate = AppDelegate(userDefaults: testDefaults)
+        appDelegate.linkFocusHandoff = makeHandoff()
+        appDelegate.pendingCommandURLs = [try XCTUnwrap(URL(string: "\(AnnotateCommand.urlScheme)://show"))]
+
+        appDelegate.applicationDidFinishLaunching(
+            Notification(name: NSApplication.didFinishLaunchingNotification))
+        waitForLaunch()
+
+        XCTAssertTrue(appDelegate.isInteractiveOverlayOpen)
+        XCTAssertTrue(activated.isEmpty)
     }
 
     func testLeavingAlwaysOnHandsNothingBack() {
