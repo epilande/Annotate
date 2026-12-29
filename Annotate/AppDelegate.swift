@@ -934,9 +934,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         overlayWindows.values.forEach { $0.orderFront(nil) }
 
         // The overlay takes the keyboard without activating Annotate, so the user's app usually
-        // has it again by now. A click on the status item, a link, or the Dock icon does activate
-        // Annotate, even with the overlay closed, which would leave it in front with nothing to
-        // type in. Settings or About, if open, gets the keyboard instead.
+        // has it again by now. A link, the Dock icon, or a Control+Option click on the status item
+        // does activate Annotate, whether or not an overlay is open, which would leave it in front
+        // with nothing to type in. Settings or About, if open, gets the keyboard instead.
         guard !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
         linkFocusHandoff?.returnFocus()
     }

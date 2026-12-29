@@ -132,7 +132,8 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertEqual(activated, [NSRunningApplication.current])
     }
 
-    /// Clicking the status item activates Annotate too, before the menu's action runs.
+    /// Annotate can be active with no overlay open: from launch, the Dock icon, or a
+    /// Control+Option click on the status item.
     func testEnteringAlwaysOnFromTheMenuWithTheOverlayClosedHandsFocusBack() throws {
         isAnnotateActive = true
         XCTAssertFalse(overlay.isVisible)
