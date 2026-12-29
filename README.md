@@ -366,11 +366,13 @@ Always-On Mode displays your annotations persistently without any user interacti
 #### How to use:
 
 1. Create your annotations in normal interactive mode
-2. Toggle always-on mode via the global hotkey (configurable in Settings) or the menu bar's **Always-On Mode** item, which is checked while it is on
-3. Annotations become persistent and non-interactive: clicks reach whatever is underneath, and typing goes to the app you were in
-4. Use the same hotkey or menu option to exit always-on mode and resume editing
+2. Turn on Always-On Mode with <kbd>Shift</kbd> + <kbd>Esc</kbd> from the drawing overlay, its global hotkey (configurable in Settings), or the menu bar's **Always-On Mode** item, which is checked while it is on
+3. Annotations become persistent and non-interactive: clicks reach whatever is underneath, and typing, including <kbd>Esc</kbd>, goes to the app you were in
+4. Leave it in one of two ways:
+   - To go back to drawing, press the overlay's global hotkey or choose **Show Overlay** in the menu bar
+   - To hide the annotations, press the Always-On hotkey or choose **Always-On Mode** in the menu bar again
 
-The menu bar's **Fade Mode**, **Undo**, **Redo**, and **Clear All** still work in Always-On Mode. **Color…** and **Line Width…** are greyed out until you leave it.
+The menu bar's **Undo**, **Redo**, and **Clear All** still work in Always-On Mode. **Fade Mode** changes the setting, but pinned annotations don't fade until you leave Always-On Mode. **Color…** and **Line Width…** are greyed out until you leave it.
 
 ### Deletion Controls
 
