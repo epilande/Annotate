@@ -145,6 +145,24 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertTrue(activated.isEmpty)
     }
 
+    /// Dropping the sample would show a solid fill until the display is captured again.
+    func testEnteringAlwaysOnKeepsRedactionSamples() throws {
+        openOverlayWithTheKeyboard()
+        overlay.overlayView.redactionSampler = StubRedactionSampler()
+        var redaction = Rectangle(
+            startPoint: .zero, endPoint: NSPoint(x: 80, y: 60), color: .red, lineWidth: 3, style: .pixelate)
+        redaction.sample = RedactionSample(
+            image: CaptureTestImages.solid(width: 8, height: 6, RGBA(r: 0, g: 0, b: 255, a: 255)),
+            bounds: redaction.bounds,
+            key: RedactionSampleKey(redaction))
+        overlay.overlayView.rectangles = [redaction]
+
+        appDelegate.toggleAlwaysOnMode()
+
+        XCTAssertFalse(overlay.isKeyWindow)
+        XCTAssertNotNil(overlay.overlayView.rectangles.first?.sample)
+    }
+
     // MARK: - Keys on a read-only overlay
 
     func testNoKeyActsOnAReadOnlyOverlay() throws {
@@ -309,11 +327,14 @@ private final class AlwaysOnRecordingOverlayWindow: OverlayWindow {
     /// Nil until something asks this overlay to become key.
     var couldBecomeKeyWhenAsked: Bool?
 
+    override func releaseKeyboard() {
+        overlaysThatCouldTakeTheKeyboard =
+            AppDelegate.shared?.overlayWindows.values.filter(\.canBecomeKey).count
+        reportsKey = false
+        super.releaseKeyboard()
+    }
+
     override func orderOut(_ sender: Any?) {
-        if reportsKey {
-            overlaysThatCouldTakeTheKeyboard =
-                AppDelegate.shared?.overlayWindows.values.filter(\.canBecomeKey).count
-        }
         reportsKey = false
         super.orderOut(sender)
     }

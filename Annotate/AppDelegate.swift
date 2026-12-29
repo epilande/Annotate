@@ -931,8 +931,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     /// once all of them are read-only, or AppKit could make another display's overlay key.
     private func showAlwaysOnOverlays() {
         let keyOverlay = overlayWindows.values.first(where: \.isKeyWindow)
-        // A window that stays on screen stays key, even once it can't become key.
-        keyOverlay?.orderOut(nil)
+        keyOverlay?.releaseKeyboard()
         overlayWindows.values.forEach { $0.orderFront(nil) }
 
         // The overlay takes the keyboard without activating Annotate, so the user's app usually

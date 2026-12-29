@@ -376,6 +376,13 @@ class OverlayWindow: NSPanel {
         super.orderOut(sender)
     }
 
+    /// Orders the overlay out only to stop being the key window, before the caller orders it front
+    /// again: a window that stays on screen stays key, even once it can't become key. Unlike
+    /// `orderOut(_:)`, keeps the redactions' samples, since the overlay isn't going away.
+    func releaseKeyboard() {
+        super.orderOut(nil)
+    }
+
     /// The overlay is resized on every show and whenever the display layout changes. AppKit
     /// moves the toolbar panel with its parent, so the bar only needs the width it may occupy
     /// and its clamp refreshed against the new frame.
