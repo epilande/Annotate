@@ -115,13 +115,11 @@ final class AlwaysOnFocusTests: XCTestCase {
     }
 
     func testEnteringAlwaysOnWithoutTheKeyboardNeverOrdersTheOverlayOut() {
-        isAnnotateActive = true
-
         appDelegate.toggleAlwaysOnMode()
 
         XCTAssertNil(overlay.overlaysThatCouldTakeTheKeyboard)
         XCTAssertTrue(overlay.isVisible)
-        XCTAssertTrue(activated.isEmpty, "The overlay had no keyboard to give back")
+        XCTAssertTrue(activated.isEmpty, "The user's app was active all along")
     }
 
     /// A link or the Dock icon activates Annotate, so giving up the key window isn't enough.
@@ -134,6 +132,29 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertEqual(activated, [NSRunningApplication.current])
     }
 
+    /// Clicking the status item activates Annotate too, before the menu's action runs.
+    func testEnteringAlwaysOnFromTheMenuWithTheOverlayClosedHandsFocusBack() throws {
+        isAnnotateActive = true
+        XCTAssertFalse(overlay.isVisible)
+        let row = try menuItem(#selector(AppDelegate.toggleAlwaysOnMode))
+
+        appDelegate.perform(try XCTUnwrap(row.action))
+
+        XCTAssertTrue(appDelegate.alwaysOnMode)
+        XCTAssertTrue(overlay.isVisible)
+        XCTAssertEqual(activated, [NSRunningApplication.current])
+    }
+
+    func testLeavingAlwaysOnHandsNothingBack() {
+        appDelegate.toggleAlwaysOnMode()
+        isAnnotateActive = true
+
+        appDelegate.toggleAlwaysOnMode()
+
+        XCTAssertFalse(appDelegate.alwaysOnMode)
+        XCTAssertTrue(activated.isEmpty)
+    }
+
     func testEnteringAlwaysOnLeavesFocusWithAnOpenSettingsWindow() {
         SettingsWindowManager.shared.show()
         isAnnotateActive = true
@@ -143,6 +164,11 @@ final class AlwaysOnFocusTests: XCTestCase {
 
         XCTAssertFalse(overlay.isKeyWindow)
         XCTAssertTrue(activated.isEmpty)
+
+        appDelegate.toggleAlwaysOnMode()
+        XCTAssertFalse(overlay.isVisible)
+        appDelegate.toggleAlwaysOnMode()
+        XCTAssertTrue(activated.isEmpty, "Also with the overlay closed")
     }
 
     /// Dropping the sample would show a solid fill until the display is captured again.
