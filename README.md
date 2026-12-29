@@ -367,8 +367,10 @@ Always-On Mode displays your annotations persistently without any user interacti
 
 1. Create your annotations in normal interactive mode
 2. Toggle always-on mode via the global hotkey (configurable in Settings) or the menu bar's **Always-On Mode** item, which is checked while it is on
-3. Annotations become persistent and non-interactive
+3. Annotations become persistent and non-interactive: clicks reach whatever is underneath, and typing goes to the app you were in
 4. Use the same hotkey or menu option to exit always-on mode and resume editing
+
+The menu bar's **Fade Mode**, **Undo**, **Redo**, and **Clear All** still work in Always-On Mode. **Color…** and **Line Width…** are greyed out until you leave it.
 
 ### Deletion Controls
 

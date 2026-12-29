@@ -186,6 +186,13 @@ final class LinkFocusHandoff: NSObject {
         handBack(to: activation.previousApp ?? (burst.launched ? launchPreviousApp : nil))
     }
 
+    /// Gives focus back right away, for an overlay that took keyboard input and no longer does.
+    /// Does nothing when Annotate isn't active, since the user's app then never lost focus.
+    func returnFocus() {
+        guard isActive() else { return }
+        handBack(to: lastDeactivatedApp ?? launchPreviousApp)
+    }
+
     @discardableResult
     private func handBack(to app: NSRunningApplication?) -> Bool {
         guard let app, !app.isTerminated else { return false }

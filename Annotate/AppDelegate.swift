@@ -17,6 +17,19 @@ extension NSUserInterfaceItemIdentifier {
     static let toolbar = Self("statusMenu.toolbar")
 }
 
+/// The status item's menu. It can tell a click on one of its items from a key equivalent, which
+/// AppKit can match while the menu is closed and another Annotate window has the keyboard.
+final class StatusMenu: NSMenu {
+    /// True while the menu looks for, and runs, the item a key event matches.
+    private(set) var isPerformingKeyEquivalent = false
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        isPerformingKeyEquivalent = true
+        defer { isPerformingKeyEquivalent = false }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, NSMenuDelegate {
     static weak var shared: AppDelegate?
@@ -285,7 +298,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         if statusItem?.button != nil {
             updateStatusBarIcon(with: .gray)
 
-            let menu = NSMenu()
+            let menu = StatusMenu()
             menu.delegate = self
 
             BuildIdentity.statusMenuHeader(for: BuildIdentity.current).forEach(menu.addItem)
@@ -463,7 +476,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         case #selector(toggleFadeMode(_:)), #selector(clearAllAnnotations):
             // Space / Option-Delete become menu equivalents and must not fire
             // while Settings (or any other window) is key.
-            return isOverlayKeyWindow
+            return canEditOverlayFromMenu
+        case #selector(undo), #selector(redo):
+            return !(alwaysOnMode && isPerformingMenuKeyEquivalent)
         default:
             return true
         }
@@ -512,7 +527,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     /// Status-menu key equivalents are app-wide. Overlay-owned actions only
-    /// run when an overlay itself is the key window.
+    /// run when an overlay itself is the key window, or in Always-On from a click
+    /// (see `canEditOverlayFromMenu`).
     ///
     /// Tests can set `overlayKeyWindowOverride` because XCTest will not make
     /// the overlay key while its ToolbarPanel child reports `canBecomeKey = false`.
@@ -521,6 +537,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     private var isOverlayKeyWindow: Bool {
         overlayKeyWindowOverride
             ?? overlayWindows.values.contains { $0.isVisible && $0.isKeyWindow }
+    }
+
+    private var isPerformingMenuKeyEquivalent: Bool {
+        (statusItem?.menu as? StatusMenu)?.isPerformingKeyEquivalent == true
+    }
+
+    /// Whether the status menu's Fade Mode and Clear All may act. An Always-On overlay is never
+    /// key, so there a click on the item is enough, but its key equivalent never is.
+    private var canEditOverlayFromMenu: Bool {
+        isOverlayKeyWindow || (alwaysOnMode && !isPerformingMenuKeyEquivalent)
     }
 
     /// The overlays in the order the status menu reads them: the one on the display under the
@@ -547,8 +573,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     /// The visible overlay the quick pickers open on, the first in `overlaysByMenuPreference`.
+    /// None in Always-On, whose overlays take neither the clicks nor the keys a picker needs.
     private var pickerOverlayWindow: OverlayWindow? {
-        overlaysByMenuPreference.first { $0.isVisible }
+        alwaysOnMode ? nil : overlaysByMenuPreference.first { $0.isVisible }
     }
 
     private func showQuickPicker(_ mode: QuickPickerView.Mode) {
@@ -647,6 +674,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
                 configureWindowForNormalMode(overlayWindow)
                 overlayWindow.orderOut(nil)
             }
+        }
+        if alwaysOnMode {
+            showAlwaysOnOverlays()
         }
         CursorHighlightManager.shared.overlayVisibilityChanged()
 
@@ -895,7 +925,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
         let screenFrame = overlayWindow.screen?.frame ?? NSScreen.main?.frame ?? .zero
         overlayWindow.setFrame(screenFrame, display: true)
-        overlayWindow.orderFront(nil)
+    }
+
+    /// Shows every overlay without the keyboard, which goes back to the app the user was in. Call
+    /// once all of them are read-only, or AppKit could make another display's overlay key.
+    private func showAlwaysOnOverlays() {
+        let keyOverlay = overlayWindows.values.first(where: \.isKeyWindow)
+        // A window that stays on screen stays key, even once it can't become key.
+        keyOverlay?.orderOut(nil)
+        overlayWindows.values.forEach { $0.orderFront(nil) }
+
+        // The overlay takes the keyboard without activating Annotate, so the user's app usually
+        // has it again by now. A link or the Dock icon does activate Annotate, which would be left
+        // in front with nothing to type in. Settings or About, if open, gets the keyboard instead.
+        guard keyOverlay != nil, !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        linkFocusHandoff?.returnFocus()
     }
     
     /// Pushes the stored Fade Delay to every overlay. Annotations already on screen follow the
@@ -1029,7 +1073,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     @objc func clearAllAnnotations() {
-        guard isOverlayKeyWindow,
+        guard canEditOverlayFromMenu,
             let currentScreen = getCurrentScreen(),
             let overlayWindow = overlayWindows[currentScreen]
         else { return }
@@ -1049,7 +1093,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     @objc func toggleFadeMode(_ sender: Any?) {
-        if sender is NSMenuItem && !isOverlayKeyWindow { return }
+        if sender is NSMenuItem && !canEditOverlayFromMenu { return }
         // The stored setting, not an overlay's live mode: Always-On and a held Capture Area
         // pick keep their overlays in Persist whatever the setting is.
         setFadeMode(!settings[.fadeMode])

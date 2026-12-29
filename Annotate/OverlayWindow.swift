@@ -477,7 +477,9 @@ class OverlayWindow: NSPanel {
         }
     }
 
-    override var canBecomeKey: Bool { true }
+    /// Always-On overlays are read-only, so they never take the keyboard from the user's app, even
+    /// when AppKit looks for another window to make key, as when Settings closes.
+    override var canBecomeKey: Bool { overlayView?.isReadOnlyMode != true }
 
     override var canBecomeMain: Bool { false }
 
@@ -654,7 +656,7 @@ class OverlayWindow: NSPanel {
         activationKey: String? = nil,
         activationKeyCode: UInt16? = nil
     ) {
-        guard quickPicker == nil, regionPicker == nil else { return }
+        guard quickPicker == nil, regionPicker == nil, !overlayView.isReadOnlyMode else { return }
 
         discardLiveDrawing()
 
@@ -1802,6 +1804,9 @@ class OverlayWindow: NSPanel {
     }
 
     override func keyDown(with event: NSEvent) {
+        // Read-only (Always-On) mode owns no keyboard input: a stray key must never edit the
+        // annotations or change modes.
+        guard !overlayView.isReadOnlyMode else { return }
         guard let chord = KeyChord(event: event) else {
             super.keyDown(with: event)
             return
@@ -2462,6 +2467,7 @@ class OverlayWindow: NSPanel {
     // MARK: - Keyboard Commands for Copy/Paste/Cut/Duplicate
     
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard !overlayView.isReadOnlyMode else { return false }
         guard let chord = KeyChord(event: event) else {
             return super.performKeyEquivalent(with: event)
         }
