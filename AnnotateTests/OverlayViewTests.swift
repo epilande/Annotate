@@ -1111,16 +1111,7 @@ final class OverlayViewTests: XCTestCase, Sendable {
     /// The highest alpha in a small render around the middle of the seeded line or stroke.
     /// Much cheaper than `renderedMaxAlpha`, for checks that render many frames.
     private func renderedCenterAlpha() -> CGFloat {
-        let patch = NSRect(x: 395, y: 295, width: 10, height: 10)
-        guard let rep = overlayView.bitmapImageRepForCachingDisplay(in: patch) else { return -1 }
-        overlayView.cacheDisplay(in: patch, to: rep)
-        var maxAlpha: CGFloat = 0
-        for y in 0..<rep.pixelsHigh {
-            for x in 0..<rep.pixelsWide {
-                if let color = rep.colorAt(x: x, y: y) { maxAlpha = max(maxAlpha, color.alphaComponent) }
-            }
-        }
-        return maxAlpha
+        renderedAlpha(repainting: NSRect(x: 395, y: 295, width: 10, height: 10))
     }
 
     /// Renders one frame per fade-loop tick from two ticks before the hold ends to one tick
@@ -1145,6 +1136,39 @@ final class OverlayViewTests: XCTestCase, Sendable {
             age += fadeInterval
         }
         XCTAssertEqual(previous ?? -1, 0, accuracy: 0.01, "still visible after the fade", file: file, line: line)
+    }
+
+    /// The highest alpha when only `patch` is repainted, as a neighbor's fade tick can do.
+    private func renderedAlpha(repainting patch: NSRect) -> CGFloat {
+        guard let rep = overlayView.bitmapImageRepForCachingDisplay(in: patch) else { return -1 }
+        overlayView.cacheDisplay(in: patch, to: rep)
+        var maxAlpha: CGFloat = 0
+        for y in 0..<rep.pixelsHigh {
+            for x in 0..<rep.pixelsWide {
+                if let color = rep.colorAt(x: x, y: y) { maxAlpha = max(maxAlpha, color.alphaComponent) }
+            }
+        }
+        return maxAlpha
+    }
+
+    func testRepaintTouchingOnlyABadgesOutlineKeepsTheOutline() {
+        let counter = CounterAnnotation(
+            number: 1, position: NSPoint(x: 300, y: 300), color: .systemRed, fontSize: 56, style: .bordered)
+        overlayView.counterAnnotations = [counter]
+        // Outside the circle, on the outer half of its stroke.
+        let patch = NSRect(x: counter.badgeRect.maxX + 1, y: 299, width: 2, height: 2)
+        XCTAssertGreaterThan(renderedAlpha(repainting: patch), 0.9)
+    }
+
+    func testRepaintTouchingOnlyASelectionHandleKeepsTheHandle() {
+        overlayView.textAnnotations = [
+            TestFactory.createTextAnnotation(text: "Label", position: NSPoint(x: 300, y: 300))
+        ]
+        overlayView.selectedObjects = [.text(index: 0)]
+        let box = overlayView.calculateSelectionBoundingBox()
+        // Past the box's outline, on the part of the handle that sticks out.
+        let patch = NSRect(x: box.maxX + 1.5, y: box.midY - 1, width: 1, height: 2)
+        XCTAssertGreaterThan(renderedAlpha(repainting: patch), 0.8)
     }
 
     func testDefaultFadeTiming() {

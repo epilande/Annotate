@@ -41,7 +41,12 @@ class CursorHighlightManager: @unchecked Sendable {
 
     private let settings: SettingsStore
 
-    var cursorPosition: NSPoint = .zero
+    var cursorPosition: NSPoint = .zero {
+        didSet { if cursorPosition != oldValue { cursorMoveCount &+= 1 } }
+    }
+    /// Goes up each time `cursorPosition` changes, so a frame can tell the cursor moved even if
+    /// it is back where the last frame left it.
+    private(set) var cursorMoveCount = 0
     var isMouseDown: Bool = false
     var mouseDownTime: CFTimeInterval = 0
     var releaseAnimation: ReleaseAnimation?
@@ -283,6 +288,28 @@ class CursorHighlightManager: @unchecked Sendable {
             || shouldShowActiveCursorOnAnyScreen()
     }
 
+    /// The frame of every display. Tests replace it to stand in for several displays.
+    var displayFrames: @MainActor () -> [NSRect] = { NSScreen.screens.map(\.frame) }
+
+    /// Whether `point` is on a display other than the one at `displayFrame`. False for a point on
+    /// no display at all, such as the pointer in a display's top row, which `contains` leaves out.
+    func isOnAnotherDisplay(_ point: NSPoint, than displayFrame: NSRect) -> Bool {
+        !displayFrame.contains(point) && displayFrames().contains { $0.contains(point) }
+    }
+
+    /// Whether the cursor window on the display at `displayFrame` has to run the animation loop.
+    /// Every effect follows the pointer, so only the pointer's display needs it, plus the display
+    /// a release ring is still expanding on. With the pointer on no display, every window keeps
+    /// it, so one is always left to notice where the pointer goes.
+    func needsAnimationLoop(onDisplayFrame displayFrame: NSRect) -> Bool {
+        guard needsAnimationLoop else { return false }
+        if let releaseAnimation, !releaseAnimation.isExpired,
+           !isOnAnotherDisplay(releaseAnimation.center, than: displayFrame) {
+            return true
+        }
+        return !isOnAnotherDisplay(cursorPosition, than: displayFrame)
+    }
+
     // MARK: - Per-Screen Active Cursor
     // Active cursor visibility is determined per-screen based on actual overlay window visibility.
     // This allows multiple monitors to have independent overlay states.
@@ -387,6 +414,9 @@ class CursorHighlightManager: @unchecked Sendable {
 
     /// Looks for the selection's window. Tests replace it to avoid reading the real window list.
     var screenshotSelectionDetector: @MainActor () -> Bool = ScreenshotSelection.isVisible
+
+    /// Reads the pointer location each animation frame. Tests replace it to place the pointer.
+    var pointerLocation: @MainActor () -> NSPoint = { NSEvent.mouseLocation }
 
     /// How long to wait after the last mouse event before checking unmonitored cursor movement.
     /// A Cmd+Shift+5 recording keeps the selection window up but still delivers mouse events.

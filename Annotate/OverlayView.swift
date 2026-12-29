@@ -292,7 +292,15 @@ class OverlayView: NSView, NSTextFieldDelegate {
     }
     /// Seconds an annotation holds at full opacity in Fade Mode. `AppDelegate` keeps it in step
     /// with the Fade Delay setting.
-    var fadeDelay: CFTimeInterval = defaultFadeDelay
+    var fadeDelay: CFTimeInterval = defaultFadeDelay {
+        didSet {
+            guard fadeMode, fadeDelay != oldValue else { return }
+            // Something mid-fade can be back in its hold now, or the other way around, and the
+            // scheduled tick may come too late.
+            redrawAllAnnotations()
+            if !isFadeFrozen { startFadeLoopIfNeeded() }
+        }
+    }
     /// How long the fade-out after the hold takes. Not configurable.
     let fadeOutDuration: CFTimeInterval = 0.625
     /// Age at which an annotation is gone in Fade Mode.
@@ -399,6 +407,11 @@ class OverlayView: NSView, NSTextFieldDelegate {
     }
 
     override func cursorUpdate(with event: NSEvent) {
+        // The pointer just reached this display's overlay, which sends no mouse-moved events, so
+        // the cursor effects here can't count on one to start their animation loop.
+        if CursorHighlightManager.shared.needsAnimationLoop {
+            NotificationCenter.default.post(name: .cursorHighlightNeedsUpdate, object: nil)
+        }
         if let cursorOverride {
             cursorOverride.set()
             return
@@ -536,15 +549,21 @@ class OverlayView: NSView, NSTextFieldDelegate {
         (window as? OverlayWindow)?.startFadeLoop()
     }
 
-    /// One fade-loop tick. Fading alphas follow the clock rather than the document, so the
-    /// view repaints even when compaction leaves the document as it was.
+    /// One fade-loop tick. Fading alphas follow the clock rather than the document, so what is
+    /// past its hold repaints even when compaction leaves the document as it was. Everything
+    /// else looks the same as on the last tick and is left alone.
     func advanceFade() {
         compactExpiredAnnotations()
-        redrawAllAnnotations()
+        // In Persist, only what was dimmed at the switch is easing back.
+        guard let time = fadeMode ? fadeClock() : persistRestoreStart else { return }
+        for item in fadingItems where time - item.creationTime > fadeDelay {
+            let bounds = item.redrawBounds()
+            if !bounds.isNull { invalidateLivePreview(nil, bounds) }
+        }
     }
 
     /// Repaints the whole overlay for a change outside the document that alters how every
-    /// annotation draws: the fade clock, the fade mode, or board color adaptation.
+    /// annotation draws: the fade mode, the fade delay, or board color adaptation.
     private func redrawAllAnnotations() {
         needsDisplay = true
     }
@@ -952,7 +971,8 @@ class OverlayView: NSView, NSTextFieldDelegate {
     }
 
     /// Repaints the strip a live preview left and the one it covers now, so dragging a
-    /// shape or stroke never repaints the whole overlay.
+    /// shape or stroke never repaints the whole overlay. A fade tick repaints each fading
+    /// annotation the same way.
     private func invalidateLivePreview(_ old: NSRect?, _ new: NSRect?) {
         switch (old, new) {
         case let (old?, new?): setNeedsDisplay(old.union(new))
@@ -1342,9 +1362,11 @@ class OverlayView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// Whether selection chrome around `bounds` needs painting. Its outline and handles reach a
+    /// little past `bounds`, so a dirty area that only touches those counts too.
     private func intersectsDirtyRect(_ bounds: NSRect, _ dirtyRect: NSRect) -> Bool {
         if bounds.isNull { return false }
-        return bounds.intersects(dirtyRect)
+        return bounds.insetBy(dx: -6, dy: -6).intersects(dirtyRect)
     }
 
     private func redrawBounds(forTextBoxDraft rect: NSRect) -> NSRect {
@@ -1354,14 +1376,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
 
     /// Whether anything that fades is past its hold at `now`, so it draws below full strength.
     private func isAnythingDimmed(at now: CFTimeInterval) -> Bool {
-        let creationTimes =
-            arrows.map(\.creationTime) + lines.map(\.creationTime) + circles.map(\.creationTime)
-            + rectangles.filter { !$0.isRedaction }.map(\.creationTime)
-            + textAnnotations.map(\.creationTime) + counterAnnotations.map(\.creationTime)
-            + paths.map(\.creationTime) + highlightPaths.map(\.creationTime)
-        return creationTimes.contains { creationTime in
-            creationTime.map { now - $0 > fadeDelay } ?? false
-        }
+        fadingItems.contains { now - $0.creationTime > fadeDelay }
     }
 
     func compactExpiredAnnotations() {
@@ -2588,69 +2603,40 @@ class OverlayView: NSView, NSTextFieldDelegate {
         textField.needsDisplay = true
     }
 
-    func isAnythingFading() -> Bool {
-        guard fadeMode else {
-            return fade.isRestoring(at: fadeClock())
+    /// Everything that fades: when it was created, and the area it paints. Redactions never fade.
+    /// The area is a closure because a label's takes a text layout to measure.
+    private var fadingItems: [(creationTime: CFTimeInterval, redrawBounds: () -> NSRect)] {
+        var items: [(creationTime: CFTimeInterval, redrawBounds: () -> NSRect)] = []
+        func add(_ creationTime: CFTimeInterval?, _ redrawBounds: @escaping () -> NSRect) {
+            if let creationTime { items.append((creationTime, redrawBounds)) }
         }
+        arrows.forEach { arrow in add(arrow.creationTime) { arrow.redrawBounds } }
+        lines.forEach { line in add(line.creationTime) { line.redrawBounds } }
+        for rectangle in rectangles where !rectangle.isRedaction {
+            add(rectangle.creationTime) { rectangle.redrawBounds }
+        }
+        circles.forEach { circle in add(circle.creationTime) { circle.redrawBounds } }
+        textAnnotations.forEach { label in add(label.creationTime) { label.redrawBounds } }
+        counterAnnotations.forEach { counter in add(counter.creationTime) { counter.redrawBounds } }
+        paths.forEach { path in add(path.creationTime) { path.redrawBounds(tool: .pen) } }
+        highlightPaths.forEach { path in add(path.creationTime) { path.redrawBounds(tool: .highlighter) } }
+        return items
+    }
 
+    /// Seconds until the fade next changes what is on screen: 0 while something is fading out or
+    /// easing back, the rest of the shortest hold otherwise, and nil with nothing left to fade.
+    func timeUntilNextFadeChange() -> CFTimeInterval? {
         let now = fadeClock()
-        let stillFadingArrows = arrows.contains { arrow in
-            if let creationTime = arrow.creationTime {
-                return (now - creationTime) < fadeDuration
-            }
-            return false
-        }
+        guard fadeMode else { return fade.isRestoring(at: now) ? 0 : nil }
+        return fadingItems
+            .map { now - $0.creationTime }
+            .filter { $0 < fadeDuration }
+            .map { max(0, fadeDelay - $0) }
+            .min()
+    }
 
-        let stillFadingLines = lines.contains { line in
-            if let creationTime = line.creationTime {
-                return (now - creationTime) < fadeDuration
-            }
-            return false
-        }
-        let stillFadingRectangles = rectangles.contains { rect in
-            if rect.isRedaction { return false }
-            if let creationTime = rect.creationTime {
-                return (now - creationTime) < fadeDuration
-            }
-            return false
-        }
-        let stillFadingCircles = circles.contains { circle in
-            if let creationTime = circle.creationTime {
-                return (now - creationTime) < fadeDuration
-            }
-            return false
-        }
-
-        let stillFadingCounters = counterAnnotations.contains { counter in
-            if let creationTime = counter.creationTime {
-                return (now - creationTime) < fadeDuration
-            }
-            return false
-        }
-
-        let stillFadingText = textAnnotations.contains { annotation in
-            if let creationTime = annotation.creationTime {
-                return (now - creationTime) < fadeDuration
-            }
-            return false
-        }
-
-        let duration = fadeDuration
-        let isStrokeFading = { (path: DrawingPath) -> Bool in
-            if let creationTime = path.creationTime {
-                return (now - creationTime) < duration
-            }
-            return false
-        }
-        let stillFadingPaths = paths.contains(where: isStrokeFading) || highlightPaths.contains(where: isStrokeFading)
-
-        return stillFadingArrows
-            || stillFadingLines
-            || stillFadingRectangles
-            || stillFadingCircles
-            || stillFadingText
-            || stillFadingCounters
-            || stillFadingPaths
+    func isAnythingFading() -> Bool {
+        timeUntilNextFadeChange() != nil
     }
 
     func adaptColorForBoard(_ color: NSColor, boardType: BoardView.BoardType) -> NSColor {

@@ -899,7 +899,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
     
     /// Pushes the stored Fade Delay to every overlay. Annotations already on screen follow the
-    /// new delay from the next fade tick.
+    /// new delay right away.
     func applyFadeDelay() {
         let delay = settings[.fadeDelay]
         overlayWindows.values.forEach { $0.overlayView.fadeDelay = delay }
@@ -1345,13 +1345,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         let shouldUpdateSpotlight = manager.shouldShowCursorHighlight
         let shouldUpdateHoldRing = manager.isActive && manager.isMouseDown
 
-        guard shouldUpdateSpotlight || shouldUpdateHoldRing else { return }
-
-        cursorHighlightWindows.values.forEach { window in
-            if shouldUpdateSpotlight { window.highlightView.updateSpotlightPosition() }
-            if shouldUpdateHoldRing { window.highlightView.updateHoldRingPosition() }
+        if shouldUpdateSpotlight || shouldUpdateHoldRing {
+            cursorHighlightWindows.values.forEach { window in
+                if shouldUpdateSpotlight { window.highlightView.updateSpotlightPosition() }
+                if shouldUpdateHoldRing { window.highlightView.updateHoldRingPosition() }
+            }
         }
 
+        // Only the pointer's display animates, so the display it just reached starts here.
+        guard manager.needsAnimationLoop else { return }
         if let currentScreen = getCurrentScreen(),
            let window = cursorHighlightWindows[currentScreen]
         {

@@ -269,6 +269,183 @@ final class OverlayWindowTests: XCTestCase, Sendable {
         XCTAssertNil(window.fadeTimer)
     }
 
+    // MARK: - Fade scheduling
+
+    /// The time the scheduling tests pin the fade clock at, before any `setFadeClock` offset.
+    private let fadeNow: CFTimeInterval = 1_000
+
+    private func setFadeClock(_ offset: CFTimeInterval = 0) {
+        let time = fadeNow + offset
+        window.overlayView.fadeClock = { time }
+    }
+
+    private func fadingLine(age: CFTimeInterval, at now: CFTimeInterval? = nil, y: CGFloat = 100) -> Line {
+        Line(
+            startPoint: NSPoint(x: 100, y: y),
+            endPoint: NSPoint(x: 200, y: y),
+            color: .systemRed,
+            lineWidth: 4,
+            creationTime: (now ?? fadeNow) - age)
+    }
+
+    private func assertWaitsForHold(
+        _ wait: CFTimeInterval, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let timer = try XCTUnwrap(window.fadeTimer, file: file, line: line)
+        XCTAssertEqual(timer.timeInterval, 0, "A hold needs one tick, at its end", file: file, line: line)
+        XCTAssertEqual(timer.fireDate.timeIntervalSinceNow, wait, accuracy: 0.25, file: file, line: line)
+    }
+
+    private func assertTicksEveryFrame(file: StaticString = #filePath, line: UInt = #line) throws {
+        let timer = try XCTUnwrap(window.fadeTimer, file: file, line: line)
+        XCTAssertEqual(timer.timeInterval, window.fadeInterval, accuracy: 0.001, file: file, line: line)
+    }
+
+    func testFadeLoopSleepsThroughTheHoldThenTicksThenStops() throws {
+        let view = installTrackingOverlayView()
+        view.fadeDelay = 5
+        setFadeClock()
+        view.lines = [fadingLine(age: 1)]
+
+        window.startFadeLoop()
+        try assertWaitsForHold(4)
+
+        setFadeClock(4.1)
+        window.updateFade()
+        try assertTicksEveryFrame()
+        let timer = window.fadeTimer
+        window.updateFade()
+        XCTAssertTrue(window.fadeTimer === timer, "A tick keeps the running timer")
+
+        setFadeClock(4 + view.fadeOutDuration + 0.01)
+        window.updateFade()
+        XCTAssertNil(window.fadeTimer)
+        XCTAssertTrue(view.lines.isEmpty)
+    }
+
+    func testFadeLoopGoesBackToSleepUntilTheNextHoldEnds() throws {
+        let view = window.overlayView!
+        view.fadeDelay = 5
+        setFadeClock()
+        view.lines = [fadingLine(age: 5.6), fadingLine(age: 2)]
+        window.startFadeLoop()
+        try assertTicksEveryFrame()
+
+        setFadeClock(0.1)
+        window.updateFade()
+
+        XCTAssertEqual(view.lines.count, 1)
+        try assertWaitsForHold(2.9)
+    }
+
+    /// Undo and redo can bring back something older than what the timer is waiting for.
+    func testStartFadeLoopBringsALaterTickForward() throws {
+        let view = window.overlayView!
+        view.fadeDelay = 5
+        setFadeClock()
+        view.lines = [fadingLine(age: 0)]
+        window.startFadeLoop()
+        try assertWaitsForHold(5)
+
+        view.lines.append(fadingLine(age: 3))
+        window.startFadeLoop()
+        try assertWaitsForHold(2)
+
+        view.lines.append(fadingLine(age: 5.2))
+        window.startFadeLoop()
+        try assertTicksEveryFrame()
+    }
+
+    func testChangingFadeDelayReschedulesAndRedraws() throws {
+        let view = installTrackingOverlayView()
+        view.fadeDelay = 5
+        setFadeClock()
+        view.lines = [fadingLine(age: 1)]
+        window.startFadeLoop()
+        view.fullRedrawCount = 0
+
+        view.fadeDelay = 3
+
+        try assertWaitsForHold(2)
+        XCTAssertGreaterThan(view.fullRedrawCount, 0)
+    }
+
+    func testFadeTickRepaintsOnlyWhatIsFading() {
+        let view = installTrackingOverlayView()
+        view.fadeDelay = 1
+        setFadeClock()
+        let fading = fadingLine(age: 1.3, y: 100)
+        var redaction = TestFactory.createRectangle(time: fadeNow - 1.3)
+        redaction.style = .solid
+        view.lines = [fading, fadingLine(age: 0.2, y: 400)]
+        view.rectangles = [redaction]
+        view.invalidatedRects.removeAll()
+        view.fullRedrawCount = 0
+
+        view.advanceFade()
+
+        XCTAssertEqual(view.invalidatedRects, [fading.redrawBounds])
+        XCTAssertEqual(view.fullRedrawCount, 0)
+    }
+
+    func testPersistEaseRepaintsOnlyWhatWasDimmedThroughItsLastTick() throws {
+        let view = installTrackingOverlayView()
+        view.fadeDelay = 1
+        setFadeClock()
+        let dimmed = fadingLine(age: 1.3, y: 100)
+        view.lines = [dimmed, fadingLine(age: 0.2, y: 400)]
+        view.fadeMode = false
+        try assertTicksEveryFrame()
+        view.fullRedrawCount = 0
+
+        // The last tick lands past the end of the ease and still has to paint full strength.
+        for elapsed in [0.05, view.persistRestoreDuration + 0.01] {
+            view.invalidatedRects.removeAll()
+            setFadeClock(elapsed)
+            window.updateFade()
+            XCTAssertEqual(view.invalidatedRects, [dimmed.redrawBounds], "at \(elapsed)")
+        }
+
+        XCTAssertEqual(view.fullRedrawCount, 0)
+        XCTAssertNil(window.fadeTimer)
+    }
+
+    /// A label being dragged outlives its fade, so the mouse-up drops it and its selection box,
+    /// even while the timer waits for a newer annotation's hold to end.
+    func testLabelThatExpiredDuringADragIsDroppedAfterIt() throws {
+        let view = window.overlayView!
+        setFadeClock()
+        var label = TestFactory.createTextAnnotation(position: NSPoint(x: 100, y: 100))
+        label.creationTime = fadeNow - view.fadeDuration - 1
+        view.textAnnotations = [label]
+        view.selectedObjects = [.text(index: 0)]
+        view.draggedTextAnnotationIndex = 0
+        window.updateFade()
+        XCTAssertEqual(view.textAnnotations.count, 1)
+        XCTAssertNil(window.fadeTimer, "Nothing changes until the drag ends")
+
+        view.lines = [fadingLine(age: 0)]
+        window.mouseUp(with: try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseUp, location: NSPoint(x: 100, y: 100))))
+
+        XCTAssertTrue(view.textAnnotations.isEmpty)
+        XCTAssertTrue(view.selectedObjects.isEmpty)
+        try assertWaitsForHold(view.fadeDelay)
+    }
+
+    /// The whole cycle on the real clock and timer: hold, fade, gone.
+    func testAnnotationFadesAwayOnItsOwn() {
+        window.overlayView.fadeDelay = 0.25
+        window.overlayView.lines = [fadingLine(age: 0, at: CACurrentMediaTime())]
+        window.startFadeLoop()
+
+        let deadline = CACurrentMediaTime() + 10
+        while !window.overlayView.lines.isEmpty, CACurrentMediaTime() < deadline { wait(for: 0.05) }
+
+        XCTAssertTrue(window.overlayView.lines.isEmpty)
+        XCTAssertNil(window.fadeTimer)
+    }
+
     func testMouseEvents() {
         // Test mouse down
         let mouseDownEvent = TestEvents.createMouseEvent(
@@ -2152,6 +2329,16 @@ final class OverlayWindowTests: XCTestCase, Sendable {
 @MainActor
 private final class TrackingOverlayView: OverlayView {
     var invalidatedRects: [NSRect] = []
+    /// How many times the whole view was asked to redraw.
+    var fullRedrawCount = 0
+
+    override var needsDisplay: Bool {
+        get { super.needsDisplay }
+        set {
+            if newValue { fullRedrawCount += 1 }
+            super.needsDisplay = newValue
+        }
+    }
 
     override func setNeedsDisplay(_ invalidRect: NSRect) {
         invalidatedRects.append(invalidRect)

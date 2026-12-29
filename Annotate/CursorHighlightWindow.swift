@@ -5,13 +5,23 @@ class CursorHighlightWindow: NSPanel {
 
     var animationDisplayLink: CADisplayLink?
 
-    // Track previous frame state to ensure update functions run one extra frame
-    // when transitioning to inactive (needed to set layer opacity to 0)
-    private var wasShowingSpotlight = false
-    private var wasShowingDimming = false
-    private var wasShowingRing = false
-    private var wasShowingReleaseAnimation = false
-    private var wasShowingActiveCursor = false
+    /// What one animation frame shows. A frame equal to the last one drawn has nothing to change,
+    /// so its layers are left alone.
+    private struct EffectsFrame: Equatable {
+        var cursorMoveCount: Int
+        var showsSpotlight: Bool
+        var showsDimming: Bool
+        /// The ring's size, which grows for a moment after the press, or nil while it is hidden.
+        var holdRingSize: CGFloat?
+        /// How far the release ring has expanded, or nil once it is gone.
+        var releaseProgress: Double?
+        var showsActiveCursor: Bool
+    }
+
+    /// The last frame the running animation loop drew, or nil before its first.
+    private var lastFrame: EffectsFrame?
+    /// How many animation frames changed a layer. Tests read it to check that idle frames don't.
+    private(set) var drawnFrameCount = 0
 
     override init(
         contentRect: NSRect,
@@ -69,6 +79,7 @@ class CursorHighlightWindow: NSPanel {
 
     func startAnimationLoop() {
         guard animationDisplayLink == nil else { return }
+        lastFrame = nil
         let animationDisplayLink = displayLink(
             target: self,
             selector: #selector(updateAnimation(_:))
@@ -82,49 +93,84 @@ class CursorHighlightWindow: NSPanel {
         animationDisplayLink = nil
     }
 
-    /// Per-frame update: samples the cursor location, then refreshes each effect that is
-    /// visible, plus one extra frame after it turns off so its layer opacity can be zeroed.
     @objc private func updateAnimation(_: CADisplayLink) {
+        advanceAnimation()
+    }
+
+    /// One animation frame: samples the cursor location, redraws the effects that changed since
+    /// the last frame, and stops the loop once this display no longer needs it.
+    ///
+    /// The loop keeps sampling while the cursor is still, because no mouse events arrive over the
+    /// overlay or while another process owns input.
+    func advanceAnimation() {
         let manager = CursorHighlightManager.shared
-        manager.refreshCursorPosition()
+        manager.refreshCursorPosition(location: manager.pointerLocation())
 
-        // Only call update functions for active features (or when transitioning to inactive to hide)
-        let showingSpotlight = manager.shouldShowCursorHighlight
-        if showingSpotlight || wasShowingSpotlight {
-            highlightView.updateSpotlightPosition()
+        let frame = currentFrame(of: manager)
+        if frame != lastFrame {
+            draw(frame, after: lastFrame)
+            lastFrame = frame
         }
-        wasShowingSpotlight = showingSpotlight
-
-        let showingDimming = manager.shouldShowDimming
-        if showingDimming || wasShowingDimming {
-            highlightView.updateDimming()
-        }
-        wasShowingDimming = showingDimming
-
-        let showingRing = manager.shouldShowRing
-        if showingRing || wasShowingRing {
-            highlightView.updateHoldRingPosition()
-        }
-        wasShowingRing = showingRing
-
-        let showingReleaseAnimation = manager.hasActiveAnimation
-        if showingReleaseAnimation || wasShowingReleaseAnimation {
-            highlightView.updateReleaseAnimation()
-        }
-        if showingReleaseAnimation {
+        if frame.releaseProgress != nil {
             manager.cleanupExpiredAnimation()
         }
-        wasShowingReleaseAnimation = showingReleaseAnimation
 
-        let showingActiveCursor = manager.shouldShowActiveCursorOnAnyScreen()
-        if showingActiveCursor || wasShowingActiveCursor {
+        guard !manager.needsAnimationLoop(onDisplayFrame: displayFrame) else { return }
+        stopAnimationLoop()
+        if manager.needsAnimationLoop {
+            // The pointer went to another display, maybe with no mouse event to start that
+            // display's loop, so hand the loop over.
+            NotificationCenter.default.post(name: .cursorHighlightNeedsUpdate, object: nil)
+        }
+    }
+
+    private var displayFrame: NSRect { screen?.frame ?? frame }
+
+    private func currentFrame(of manager: CursorHighlightManager) -> EffectsFrame {
+        let release = manager.releaseAnimation.flatMap { $0.isExpired ? nil : $0 }
+        return EffectsFrame(
+            cursorMoveCount: manager.cursorMoveCount,
+            showsSpotlight: manager.shouldShowCursorHighlight,
+            showsDimming: manager.shouldShowDimming,
+            holdRingSize: manager.shouldShowRing ? manager.currentHoldRingSize : nil,
+            releaseProgress: release?.progress(),
+            showsActiveCursor: screen.map { manager.shouldShowActiveCursorOnScreen($0) } ?? false
+        )
+    }
+
+    /// Updates each effect that is visible and moved or changed, and each that just turned off,
+    /// so its layer is hidden. The loop's first frame updates them all.
+    private func draw(_ frame: EffectsFrame, after last: EffectsFrame?) {
+        drawnFrameCount += 1
+        guard let last else {
+            updateLayers()
+            return
+        }
+        let moved = frame.cursorMoveCount != last.cursorMoveCount
+        if frame.showsSpotlight != last.showsSpotlight || (moved && frame.showsSpotlight) {
+            highlightView.updateSpotlightPosition()
+        }
+        if frame.showsDimming != last.showsDimming || (moved && frame.showsDimming) {
+            highlightView.updateDimming()
+        }
+        if frame.holdRingSize != last.holdRingSize || (moved && frame.holdRingSize != nil) {
+            highlightView.updateHoldRingPosition()
+        }
+        if frame.releaseProgress != last.releaseProgress {
+            highlightView.updateReleaseAnimation()
+        }
+        if frame.showsActiveCursor != last.showsActiveCursor || (moved && frame.showsActiveCursor) {
             highlightView.updateActiveCursor()
         }
-        wasShowingActiveCursor = showingActiveCursor
+    }
 
-        if !manager.needsAnimationLoop {
-            stopAnimationLoop()
-        }
+    /// Applies the current state of every effect.
+    private func updateLayers() {
+        highlightView.updateSpotlightPosition()
+        highlightView.updateDimming()
+        highlightView.updateHoldRingPosition()
+        highlightView.updateReleaseAnimation()
+        highlightView.updateActiveCursor()
     }
 
     // MARK: - Visibility
@@ -136,10 +182,7 @@ class CursorHighlightWindow: NSPanel {
 
         // Apply the current show/hide state immediately. CADisplayLink may not
         // fire until the next click, so toggling spotlight off cannot wait for a frame.
-        highlightView.updateSpotlightPosition()
-        highlightView.updateDimming()
-        highlightView.updateHoldRingPosition()
-        highlightView.updateActiveCursor()
+        updateLayers()
 
         let isNeeded = manager.isActive || manager.cursorHighlightAvailable
             || manager.shouldShowActiveCursorOnAnyScreen()
@@ -150,7 +193,11 @@ class CursorHighlightWindow: NSPanel {
         // picker would order it out again and replace the tool's cursor.
         if isNeeded || (isVisible && manager.isRegionPickerOpenOnAnyScreen) {
             orderFront(nil)
-            startAnimationLoop()
+            if manager.needsAnimationLoop(onDisplayFrame: displayFrame) {
+                startAnimationLoop()
+            } else {
+                stopAnimationLoop()
+            }
         } else {
             orderOut(nil)
             stopAnimationLoop()

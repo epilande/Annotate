@@ -74,6 +74,7 @@ class CursorHighlightView: NSView {
 
         // Hold ring layer (shown while mouse is down)
         let holdLayer = CAShapeLayer()
+        holdLayer.name = "holdRing"
         holdLayer.lineWidth = strokeWidth
         holdLayer.fillColor = nil
         holdLayer.opacity = 0
@@ -82,6 +83,7 @@ class CursorHighlightView: NSView {
 
         // Release ring layer (expands and fades on mouse up)
         let releaseLayer = CAShapeLayer()
+        releaseLayer.name = "releaseRing"
         releaseLayer.lineWidth = strokeWidth
         releaseLayer.fillColor = nil
         releaseLayer.opacity = 0
@@ -140,7 +142,8 @@ class CursorHighlightView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
 
-        if let animation = manager.releaseAnimation, !animation.isExpired {
+        if let animation = manager.releaseAnimation, !animation.isExpired,
+           !manager.isOnAnotherDisplay(animation.center, than: window.screen?.frame ?? window.frame) {
             let windowPoint = window.convertPoint(fromScreen: animation.center)
             let localPoint = convert(windowPoint, from: nil)
 
