@@ -1252,7 +1252,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
         path.stroke()
 
         // A multi-selection has no one box to change, so it keeps the plain dashed rectangle.
-        for spot in handleSpots() {
+        for spot in handleSpots(on: rect) {
             let square = NSBezierPath(rect: spot.rect)
             square.lineWidth = 1.5
             NSColor.white.withAlphaComponent(0.95).setFill()
@@ -1281,33 +1281,41 @@ class OverlayView: NSView, NSTextFieldDelegate {
 
     /// The one selected shape, line or arrow, or nil when anything else is selected.
     private func selectedShape() -> (object: SelectedObject, id: UUID, start: NSPoint, end: NSPoint)? {
-        guard selectedObjects.count == 1, let object = selectedObjects.first,
-            let (start, end) = getObjectPosition(object) as? (NSPoint, NSPoint)
-        else { return nil }
+        guard selectedObjects.count == 1, let object = selectedObjects.first else { return nil }
         switch object {
-        case .rectangle(let index): return (object, rectangles[index].id, start, end)
-        case .circle(let index): return (object, circles[index].id, start, end)
-        case .line(let index): return (object, lines[index].id, start, end)
-        case .arrow(let index): return (object, arrows[index].id, start, end)
-        default: return nil
+        case .rectangle(let index) where index < rectangles.count:
+            let rectangle = rectangles[index]
+            return (object, rectangle.id, rectangle.startPoint, rectangle.endPoint)
+        case .circle(let index) where index < circles.count:
+            let circle = circles[index]
+            return (object, circle.id, circle.startPoint, circle.endPoint)
+        case .line(let index) where index < lines.count:
+            let line = lines[index]
+            return (object, line.id, line.startPoint, line.endPoint)
+        case .arrow(let index) where index < arrows.count:
+            let arrow = arrows[index]
+            return (object, arrow.id, arrow.startPoint, arrow.endPoint)
+        default:
+            return nil
         }
     }
 
     /// The handles on the selection: both sides of a single label, the corners and edges of a
     /// single shape, or the ends of a single line or arrow. Anything else has none.
-    func handleSpots() -> [HandleSpot] {
-        if selectedTextIndex() != nil { return HandleSpot.onLabel(calculateSelectionBoundingBox()) }
+    /// `box` is the selection box when the caller already has it, since measuring a label is slow.
+    func handleSpots(on box: NSRect? = nil) -> [HandleSpot] {
+        if selectedTextIndex() != nil { return HandleSpot.onLabel(box ?? calculateSelectionBoundingBox()) }
         guard currentTool == .select, !isReadOnlyMode, let shape = selectedShape() else { return [] }
         switch shape.object {
         case .line, .arrow:
             return HandleSpot.onLine(from: shape.start, to: shape.end, padding: Self.selectionPadding)
         default:
-            return HandleSpot.onShape(calculateSelectionBoundingBox())
+            return HandleSpot.onShape(box ?? calculateSelectionBoundingBox())
         }
     }
 
     /// The handles that change the cursor on hover. A label's don't.
-    private var cursorSpots: [HandleSpot] { handleSpots().filter { !$0.handle.isLabelSide } }
+    private var cursorSpots: [HandleSpot] { selectedTextIndex() == nil ? handleSpots() : [] }
 
     /// The handle under `point`, or nil when there is none.
     func handle(at point: NSPoint) -> ResizeHandle? {
