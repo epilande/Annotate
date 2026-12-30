@@ -1044,18 +1044,18 @@ final class SelectionFeatureTests: XCTestCase {
     func testSideHandlesHitTestByPositionAndOnlyForOneSelectedLabel() {
         let box = selectSingleLabel()
 
-        XCTAssertEqual(overlayView.textResizeHandle(at: NSPoint(x: box.minX, y: box.midY)), .left)
-        XCTAssertEqual(overlayView.textResizeHandle(at: NSPoint(x: box.maxX, y: box.midY)), .right)
+        XCTAssertEqual(overlayView.handle(at: NSPoint(x: box.minX, y: box.midY)), .left)
+        XCTAssertEqual(overlayView.handle(at: NSPoint(x: box.maxX, y: box.midY)), .right)
         // No corner, top or bottom handles: font size stays on the size controls.
-        XCTAssertNil(overlayView.textResizeHandle(at: NSPoint(x: box.minX, y: box.minY)))
-        XCTAssertNil(overlayView.textResizeHandle(at: NSPoint(x: box.maxX, y: box.maxY)))
-        XCTAssertNil(overlayView.textResizeHandle(at: NSPoint(x: box.midX, y: box.maxY)))
-        XCTAssertNil(overlayView.textResizeHandle(at: NSPoint(x: box.midX, y: box.minY)))
-        XCTAssertNil(overlayView.textResizeHandle(at: NSPoint(x: box.midX, y: box.midY)))
+        XCTAssertNil(overlayView.handle(at: NSPoint(x: box.minX, y: box.minY)))
+        XCTAssertNil(overlayView.handle(at: NSPoint(x: box.maxX, y: box.maxY)))
+        XCTAssertNil(overlayView.handle(at: NSPoint(x: box.midX, y: box.maxY)))
+        XCTAssertNil(overlayView.handle(at: NSPoint(x: box.midX, y: box.minY)))
+        XCTAssertNil(overlayView.handle(at: NSPoint(x: box.midX, y: box.midY)))
 
         // Nothing selected: no box to transform.
         overlayView.selectedObjects = []
-        XCTAssertNil(overlayView.textResizeHandle(at: NSPoint(x: box.minX, y: box.midY)))
+        XCTAssertNil(overlayView.handle(at: NSPoint(x: box.minX, y: box.midY)))
 
         // Two labels: a multi-selection has no single box either.
         _ = selectSingleLabel()
@@ -1063,14 +1063,14 @@ final class SelectionFeatureTests: XCTestCase {
             TextAnnotation(
                 text: "Other", position: NSPoint(x: 400, y: 400), color: .red, fontSize: 24))
         overlayView.selectedObjects = [.text(index: 0), .text(index: 1)]
-        XCTAssertNil(overlayView.textResizeHandle(at: NSPoint(x: box.minX, y: box.midY)))
+        XCTAssertNil(overlayView.handle(at: NSPoint(x: box.minX, y: box.midY)))
     }
 
     func testRightHandleChangesOnlyTheWidthAndKeepsTheTopLeftCorner() {
         let box = selectSingleLabel(text: longLabelText)
 
-        overlayView.beginTextResize(.right)
-        overlayView.updateTextResize(to: NSPoint(x: box.minX + 120, y: box.minY - 300))
+        overlayView.beginResize(.right, at: .zero)
+        overlayView.updateResize(to: NSPoint(x: box.minX + 120, y: box.minY - 300))
 
         let label = overlayView.textAnnotations[0]
         XCTAssertEqual(label.fontSize, 24, "a side handle never scales the font")
@@ -1081,7 +1081,7 @@ final class SelectionFeatureTests: XCTestCase {
         XCTAssertEqual(resized.maxY, box.maxY, accuracy: 0.001, "the top edge stays put")
         XCTAssertGreaterThan(resized.height, box.height, "a narrower box wraps to more lines, downward")
 
-        overlayView.endTextResize()
+        overlayView.endResize()
         XCTAssertNil(overlayView.resizeHandle)
         XCTAssertNil(overlayView.resizeStart)
     }
@@ -1089,28 +1089,28 @@ final class SelectionFeatureTests: XCTestCase {
     func testLeftHandleKeepsTheRightEdgeAndTheTop() {
         let box = selectSingleLabel(text: longLabelText)
 
-        overlayView.beginTextResize(.left)
-        overlayView.updateTextResize(to: NSPoint(x: box.maxX - 150, y: box.midY))
+        overlayView.beginResize(.left, at: .zero)
+        overlayView.updateResize(to: NSPoint(x: box.maxX - 150, y: box.midY))
 
         let resized = overlayView.calculateSelectionBoundingBox()
         XCTAssertEqual(resized.maxX, box.maxX, accuracy: 0.001)
         XCTAssertEqual(resized.minX, box.maxX - 150, accuracy: 0.001)
         XCTAssertEqual(resized.maxY, box.maxY, accuracy: 0.001)
         XCTAssertEqual(overlayView.textAnnotations[0].fontSize, 24)
-        overlayView.endTextResize()
+        overlayView.endResize()
     }
 
     func testDraggingAHandlePastTheOtherSideStopsAtTheMinimumWidth() {
         let box = selectSingleLabel(text: longLabelText)
 
-        overlayView.beginTextResize(.right)
-        overlayView.updateTextResize(to: NSPoint(x: box.minX - 500, y: box.midY))
+        overlayView.beginResize(.right, at: .zero)
+        overlayView.updateResize(to: NSPoint(x: box.minX - 500, y: box.midY))
 
         XCTAssertEqual(
             overlayView.textAnnotations[0].wrapWidth ?? 0, TextAnnotation.minimumWrapWidth,
             accuracy: 0.001)
         XCTAssertEqual(overlayView.calculateSelectionBoundingBox().minX, box.minX, accuracy: 0.001)
-        overlayView.endTextResize()
+        overlayView.endResize()
     }
 
     func testHandleResizeIsOneUndoStep() {
@@ -1122,10 +1122,10 @@ final class SelectionFeatureTests: XCTestCase {
         let box = selectSingleLabel(text: longLabelText)
         let original = overlayView.textAnnotations[0]
 
-        overlayView.beginTextResize(.right)
-        overlayView.updateTextResize(to: NSPoint(x: box.minX + 200, y: box.midY))
-        overlayView.updateTextResize(to: NSPoint(x: box.minX + 120, y: box.midY))
-        overlayView.endTextResize()
+        overlayView.beginResize(.right, at: .zero)
+        overlayView.updateResize(to: NSPoint(x: box.minX + 200, y: box.midY))
+        overlayView.updateResize(to: NSPoint(x: box.minX + 120, y: box.midY))
+        overlayView.endResize()
         let resized = overlayView.textAnnotations[0]
         XCTAssertNotEqual(resized, original)
 
@@ -1167,9 +1167,9 @@ final class SelectionFeatureTests: XCTestCase {
     }
 
     private func resizeSelectedLabel(from box: NSRect, by width: CGFloat) {
-        overlayView.beginTextResize(.right)
-        overlayView.updateTextResize(to: NSPoint(x: box.minX + width, y: box.midY))
-        overlayView.endTextResize()
+        overlayView.beginResize(.right, at: .zero)
+        overlayView.updateResize(to: NSPoint(x: box.minX + width, y: box.midY))
+        overlayView.endResize()
     }
 
     func testUndoingAResizeFindsItsLabelAfterTheListIsReordered() {
@@ -1280,8 +1280,8 @@ final class SelectionFeatureTests: XCTestCase {
 
         // The size control is used while the handle is still held.
         undoManager.beginUndoGrouping()
-        overlayView.beginTextResize(.right)
-        overlayView.updateTextResize(to: NSPoint(x: box.minX + 220, y: box.midY))
+        overlayView.beginResize(.right, at: .zero)
+        overlayView.updateResize(to: NSPoint(x: box.minX + 220, y: box.midY))
         let firstWidth = overlayView.textAnnotations[1].wrapWidth
         overlayView.setSelectedTextFontSize(44)
         undoManager.endUndoGrouping()
@@ -1290,8 +1290,8 @@ final class SelectionFeatureTests: XCTestCase {
         XCTAssertEqual(afterFont.wrapWidth, firstWidth)
 
         asOneStep(undoManager) {
-            overlayView.updateTextResize(to: NSPoint(x: box.minX + 170, y: box.midY))
-            overlayView.endTextResize()
+            overlayView.updateResize(to: NSPoint(x: box.minX + 170, y: box.midY))
+            overlayView.endResize()
         }
         let final = overlayView.textAnnotations[1]
         XCTAssertEqual(final.fontSize, 44, "The rest of the drag keeps the new size")
@@ -1382,9 +1382,9 @@ final class SelectionFeatureTests: XCTestCase {
         overlayView.selectedObjects = [.text(index: 0)]
         let box = overlayView.calculateSelectionBoundingBox()
 
-        overlayView.beginTextResize(.right)
-        overlayView.updateTextResize(to: NSPoint(x: overlayView.bounds.maxX, y: box.midY))
-        overlayView.endTextResize()
+        overlayView.beginResize(.right, at: .zero)
+        overlayView.updateResize(to: NSPoint(x: overlayView.bounds.maxX, y: box.midY))
+        overlayView.endResize()
 
         XCTAssertEqual(
             overlayView.textAnnotations[0].wrapWidth ?? 0, overlayView.maximumTextLayoutWidth,
@@ -1413,11 +1413,11 @@ final class SelectionFeatureTests: XCTestCase {
         overlayView.selectedObjects = [.text(index: 1)]
         let box = overlayView.calculateSelectionBoundingBox()
 
-        overlayView.beginTextResize(.right)
+        overlayView.beginResize(.right, at: .zero)
         // The first label expires mid-drag, so everything after it shifts down a slot.
         overlayView.compactExpiredAnnotations()
-        overlayView.updateTextResize(to: NSPoint(x: box.minX + 120, y: box.midY))
-        overlayView.endTextResize()
+        overlayView.updateResize(to: NSPoint(x: box.minX + 120, y: box.midY))
+        overlayView.endResize()
 
         XCTAssertEqual(overlayView.textAnnotations.count, 2)
         XCTAssertEqual(
@@ -1439,13 +1439,13 @@ final class SelectionFeatureTests: XCTestCase {
         overlayView.selectedObjects = [.text(index: 0)]
         let box = overlayView.calculateSelectionBoundingBox()
 
-        overlayView.beginTextResize(.right)
+        overlayView.beginResize(.right, at: .zero)
         overlayView.compactExpiredAnnotations()
-        overlayView.updateTextResize(to: NSPoint(x: box.minX + 120, y: box.midY))
+        overlayView.updateResize(to: NSPoint(x: box.minX + 120, y: box.midY))
 
         XCTAssertEqual(overlayView.textAnnotations.count, 1)
         XCTAssertNotNil(overlayView.textAnnotations[0].wrapWidth)
-        overlayView.endTextResize()
+        overlayView.endResize()
     }
 
     // MARK: - Annotation ids

@@ -95,7 +95,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
 
     /// Everything committed to the canvas. Any change redraws the view.
     var document = OverlayDocument() {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            updateCornerCursorRects()
+        }
     }
 
     var arrows: [Arrow] {
@@ -227,16 +230,24 @@ class OverlayView: NSView, NSTextFieldDelegate {
         _modify { yield &document.selectionRectEnd }
     }
 
-    /// Side handle being dragged to change a single selected label's width, plus that label
-    /// and the box it started from. Every drag event measures against that start state, so
-    /// a gesture cannot accumulate rounding drift across frames. The label is found by its
-    /// id, so deletes and fade compaction mid-gesture cannot point it at another label.
-    var resizeHandle: TextResizeHandle?
-    var resizeStart: (original: TextAnnotation, bounds: NSRect)?
+    /// The handle being dragged, plus what it resizes as it was at mouse down. Every drag event
+    /// measures against that start state, so a gesture cannot accumulate rounding drift across
+    /// frames. The annotation is found by its id, so deletes and fade compaction mid-gesture cannot
+    /// point it at another one.
+    var resizeHandle: ResizeHandle?
+    var resizeStart: ResizeGesture?
+
+    enum ResizeGesture {
+        /// A label's width, with the selection box its handles were drawn on.
+        case label(original: TextAnnotation, bounds: NSRect)
+        /// A rectangle, oval or redaction, with where the pointer pressed.
+        case shape(id: UUID, resize: BoxResize, press: NSPoint)
+    }
 
     /// Where the label being resized sits in `textAnnotations` right now.
     private var resizingTextIndex: Int? {
-        resizeStart.flatMap { start in textAnnotations.firstIndex { $0.id == start.original.id } }
+        guard case .label(let original, _) = resizeStart else { return nil }
+        return textAnnotations.firstIndex { $0.id == original.id }
     }
 
     /// Where a Text-tool press on empty canvas began. Dragging from there far enough turns
@@ -266,9 +277,12 @@ class OverlayView: NSView, NSTextFieldDelegate {
     }
     var currentTool: ToolType = .pen {
         didSet {
-            // A tool change mid-drag ends a side handle resize where it is, so its mouse-up
-            // or the next gesture under any tool cannot pick it up again.
-            if currentTool != oldValue { endTextResize() }
+            // A tool change mid-drag ends a resize where it is, so its mouse-up or the next
+            // gesture under any tool cannot pick it up again.
+            if currentTool != oldValue {
+                endResize()
+                updateCornerCursorRects()
+            }
             notifyToolbarChanged()
         }
     }
@@ -343,7 +357,9 @@ class OverlayView: NSView, NSTextFieldDelegate {
     var pickerSettings: SettingsStore {
         pickerUserDefaultsOverride.map(SettingsStore.init(defaults:)) ?? AppDelegate.shared?.settings ?? .standard
     }
-    var isReadOnlyMode: Bool = false
+    var isReadOnlyMode: Bool = false {
+        didSet { updateCornerCursorRects() }
+    }
 
     private var cursorTrackingArea: NSTrackingArea?
 
@@ -416,10 +432,11 @@ class OverlayView: NSView, NSTextFieldDelegate {
             cursorOverride.set()
             return
         }
-        // Over a side handle, the label's width is what is about to change.
-        if resizeHandle != nil
-            || textResizeHandle(at: convert(event.locationInWindow, from: nil)) != nil {
-            NSCursor.resizeLeftRight.set()
+        // Over a handle, the annotation's size is what is about to change. An active cursor style
+        // stands in for the corner cursors.
+        if let handle = resizeHandle ?? self.handle(at: convert(event.locationInWindow, from: nil)),
+            !handle.isCorner || !shouldShowActiveCursorForThisOverlay() {
+            Self.cursor(for: handle).set()
             return
         }
         updateCursor()
@@ -465,7 +482,41 @@ class OverlayView: NSView, NSTextFieldDelegate {
             addCursorRect(bounds, cursor: .iBeam)
         } else if shouldShowActiveCursorForThisOverlay() {
             addCursorRect(bounds, cursor: Self.transparentCursor)
+        } else if let box = cornerHandleBox {
+            for handle in ResizeHandle.corners {
+                addCursorRect(handle.hitRect(in: box), cursor: Self.cursor(for: handle))
+            }
         }
+    }
+
+    private static func cursor(for handle: ResizeHandle) -> NSCursor {
+        guard case let .corner(x, y) = handle else { return .resizeLeftRight }
+        // macOS 14 has no public diagonal resize cursor.
+        guard #available(macOS 15.0, *) else { return .crosshair }
+        let position: NSCursor.FrameResizePosition =
+            switch (x, y) {
+            case (.min, .min): .bottomLeft
+            case (.max, .min): .bottomRight
+            case (.min, .max): .topLeft
+            case (.max, .max): .topRight
+            }
+        return .frameResize(position: position, directions: .all)
+    }
+
+    /// The selection box the current corner cursor rects were made for.
+    private var cornerCursorBox: NSRect?
+
+    /// Has AppKit ask for the cursor rects again when the corner handles appear, move or go away.
+    /// Waits for a resize in progress to end, since that drag sets the cursor itself. `force` covers
+    /// one that ends at its old size, with the pointer off the handle.
+    private func updateCornerCursorRects(force: Bool = false) {
+        guard resizeHandle == nil else { return }
+        let box = cornerHandleBox
+        guard force || box != cornerCursorBox else { return }
+        cornerCursorBox = box
+        window?.invalidateCursorRects(for: self)
+        // The tool and read-only mode show and hide the handles without changing the document.
+        redrawAllAnnotations()
     }
 
     override var undoManager: UndoManager? {
@@ -492,7 +543,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
     @discardableResult
     func undoOnThisDisplay() -> LinkedClear? {
         // A resize still in progress becomes its own step first, so this undoes it.
-        endTextResize()
+        endResize()
         // An undone object leaves its index behind in the selection, which would draw a
         // selection box over an object that is no longer there.
         clearSelectionForHistoryStep()
@@ -506,7 +557,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
     /// this display's part of one.
     @discardableResult
     func redoOnThisDisplay() -> LinkedClear? {
-        endTextResize()
+        endResize()
         clearSelectionForHistoryStep()
         let linkedClear = undoManager?.canRedo == true ? clearLink?.recordRedo() : nil
         undoManager?.redo()
@@ -1188,11 +1239,9 @@ class OverlayView: NSView, NSTextFieldDelegate {
         NSColor.systemBlue.withAlphaComponent(0.8).setStroke()
         path.stroke()
 
-        // Handles only on a single selected label: a multi-selection has no one width to
-        // change, so it keeps the plain dashed rectangle.
-        guard selectedTextIndex() != nil else { return }
-        for handle in TextResizeHandle.allCases {
-            let square = NSBezierPath(rect: Self.handleRect(for: handle, in: rect))
+        // A multi-selection has no one box to change, so it keeps the plain dashed rectangle.
+        for handle in resizeHandles() {
+            let square = NSBezierPath(rect: handle.rect(in: rect))
             square.lineWidth = 1.5
             NSColor.white.withAlphaComponent(0.95).setFill()
             square.fill()
@@ -1201,7 +1250,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
         }
     }
 
-    // MARK: - Text Resizing
+    // MARK: - Resizing
 
     /// The label a size or width change applies to: only a single selected text annotation
     /// has one box to change, so anything larger gets no handles.
@@ -1218,47 +1267,112 @@ class OverlayView: NSView, NSTextFieldDelegate {
         selectedTextIndex().map { textAnnotations[$0].fontSize }
     }
 
-    /// The side handle under `point`, or nil when no single label is selected there.
-    func textResizeHandle(at point: NSPoint) -> TextResizeHandle? {
-        guard selectedTextIndex() != nil else { return nil }
-        let box = calculateSelectionBoundingBox()
-        return TextResizeHandle.allCases.first {
-            Self.handleRect(for: $0, in: box)
-                .insetBy(dx: -Self.handleHitSlop, dy: -Self.handleHitSlop)
-                .contains(point)
+    /// The one selected rectangle, oval or redaction, or nil when anything else is selected.
+    private func selectedShape() -> (id: UUID, start: NSPoint, end: NSPoint)? {
+        guard selectedObjects.count == 1, let object = selectedObjects.first else { return nil }
+        switch object {
+        case .rectangle(let index) where index < rectangles.count:
+            let rectangle = rectangles[index]
+            return (rectangle.id, rectangle.startPoint, rectangle.endPoint)
+        case .circle(let index) where index < circles.count:
+            let circle = circles[index]
+            return (circle.id, circle.startPoint, circle.endPoint)
+        default:
+            return nil
         }
     }
 
-    /// Visible size of a handle square. Small on purpose: they must not bury the label.
-    static let handleSize: CGFloat = 7
-    /// Grabbing a few pixels outside a square still starts the drag.
-    static let handleHitSlop: CGFloat = 5
-
-    /// A handle sits at the middle of its side of `box`.
-    static func handleRect(for handle: TextResizeHandle, in box: NSRect) -> NSRect {
-        let x = handle == .left ? box.minX : box.maxX
-        return NSRect(
-            x: x - handleSize / 2, y: box.midY - handleSize / 2,
-            width: handleSize, height: handleSize)
+    /// The handles on the selection box: both sides of a single label, or the corners of a single
+    /// shape. Anything else has none.
+    func resizeHandles() -> [ResizeHandle] {
+        if selectedTextIndex() != nil { return ResizeHandle.labelSides }
+        guard currentTool == .select, !isReadOnlyMode, selectedShape() != nil else { return [] }
+        return ResizeHandle.corners
     }
 
-    /// Captures where the gesture starts: the label as it was and the box the handles
-    /// were drawn on.
-    func beginTextResize(_ handle: TextResizeHandle) {
-        guard let index = selectedTextIndex() else { return }
+    /// The selection box when its corners can be dragged.
+    private var cornerHandleBox: NSRect? {
+        resizeHandles() == ResizeHandle.corners ? calculateSelectionBoundingBox() : nil
+    }
+
+    /// The handle under `point`, or nil when there is none.
+    func handle(at point: NSPoint) -> ResizeHandle? {
+        let handles = resizeHandles()
+        guard !handles.isEmpty else { return nil }
+        let box = calculateSelectionBoundingBox()
+        return handles.first { $0.hitRect(in: box).contains(point) }
+    }
+
+    /// Captures where the gesture starts: the selected annotation as it was, plus the box the
+    /// handles were drawn on for a label, or where the pointer pressed for a shape.
+    func beginResize(_ handle: ResizeHandle, at press: NSPoint) {
+        guard resizeHandles().contains(handle) else { return }
+        if case let .corner(x, y) = handle {
+            guard let shape = selectedShape() else { return }
+            resizeStart = .shape(
+                id: shape.id,
+                resize: BoxResize(start: shape.start, end: shape.end, x: x, y: y),
+                press: press)
+        } else {
+            guard let index = selectedTextIndex() else { return }
+            resizeStart = .label(
+                original: textAnnotations[index], bounds: calculateSelectionBoundingBox())
+        }
         resizeHandle = handle
-        resizeStart = (textAnnotations[index], calculateSelectionBoundingBox())
     }
+
+    /// Follows the pointer to `point`. The modifiers apply to shapes only.
+    func updateResize(to point: NSPoint, keepsAspect: Bool = false, fromCenter: Bool = false) {
+        switch resizeStart {
+        case let .label(original, bounds):
+            updateTextResize(from: original, in: bounds, to: point)
+        case let .shape(id, resize, press):
+            let travel = NSPoint(x: point.x - press.x, y: point.y - press.y)
+            updateShapeResize(
+                id, to: resize.applying(travel: travel, keepsAspect: keepsAspect, fromCenter: fromCenter))
+        case nil:
+            break
+        }
+    }
+
+    /// Where the rectangle or oval with this id sits right now.
+    private func shape(withID id: UUID) -> SelectedObject? {
+        if let index = rectangles.firstIndex(where: { $0.id == id }) { return .rectangle(index: index) }
+        return circles.firstIndex { $0.id == id }.map { .circle(index: $0) }
+    }
+
+    /// Writes only the two points, so the shape keeps its place in the stack and its fade.
+    private func updateShapeResize(_ id: UUID, to result: BoxResize.Result) {
+        // Deleted or faded away mid-drag, or a modifier tapped before the pointer moved.
+        guard let object = shape(withID: id),
+            let points = getObjectPosition(object) as? (NSPoint, NSPoint),
+            points != (result.start, result.end)
+        else { return }
+        switch object {
+        case .rectangle(let index):
+            if rectangles[index].needsSample { beginRedactionDrag() }
+            rectangles[index].startPoint = result.start
+            rectangles[index].endPoint = result.end
+        case .circle(let index):
+            circles[index].startPoint = result.start
+            circles[index].endPoint = result.end
+        default:
+            break
+        }
+        resizeHandle = result.handle
+        if !shouldShowActiveCursorForThisOverlay() { Self.cursor(for: result.handle).set() }
+    }
+
+    /// Whether a rectangle, oval or redaction is being resized.
+    var isResizingShape: Bool { resizeHandle?.isCorner == true }
 
     /// Gives the label a fixed width from the dragged side. The opposite side and the top
     /// edge stay put; the text rewraps and the box grows or shrinks downward.
-    func updateTextResize(to point: NSPoint) {
-        guard let handle = resizeHandle, let start = resizeStart, let index = resizingTextIndex
-        else { return }
+    private func updateTextResize(from original: TextAnnotation, in old: NSRect, to point: NSPoint) {
+        guard let handle = resizeHandle, let index = resizingTextIndex else { return }
 
-        let old = start.bounds
         let insets =
-            start.original.hasBackground ? TextAnnotation.pillInsets : Self.plainLabelSlop
+            original.hasBackground ? TextAnnotation.pillInsets : Self.plainLabelSlop
         let padding = Self.selectionPadding * 2 + insets.left + insets.right
         // Clamped short of the opposite side, so dragging past it can never flip the label,
         // and to the widest text the screen allows, so editing it never has to rewrap.
@@ -1268,9 +1382,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
         switch handle {
         case .left: minX = min(max(point.x, maxX - maximumBoxWidth), maxX - minimumBoxWidth)
         case .right: maxX = max(min(point.x, minX + maximumBoxWidth), minX + minimumBoxWidth)
+        case .corner: return
         }
 
-        var annotation = start.original
+        var annotation = original
         annotation.wrapWidth = (maxX - minX) - padding
 
         // Measure at the new width, then pad back out so the fixed edges line up with the
@@ -1286,17 +1401,27 @@ class OverlayView: NSView, NSTextFieldDelegate {
         textAnnotations[index] = annotation
     }
 
-    /// Ends the gesture, leaving the whole resize (width and position) as one undo step.
+    /// Ends the gesture, leaving the whole resize as one undo step, or none when nothing changed.
     /// Safe to call when no resize is in progress, which is how interruptions settle one.
-    func endTextResize() {
+    func endResize() {
+        guard let start = resizeStart else { return }
         defer {
             resizeHandle = nil
             resizeStart = nil
+            if case .shape = start { endRedactionDrag() }
+            updateCornerCursorRects(force: true)
         }
-        guard let start = resizeStart, let index = resizingTextIndex else { return }
-        let resized = textAnnotations[index]
-        guard resized != start.original else { return }
-        registerUndo(action: .resizeText(start.original, resized))
+        switch start {
+        case .label(let original, _):
+            guard let index = resizingTextIndex else { return }
+            let resized = textAnnotations[index]
+            guard resized != original else { return }
+            registerUndo(action: .resizeText(original, resized))
+        case let .shape(id, resize, _):
+            guard let object = shape(withID: id), let points = getObjectPosition(object) else { return }
+            // A move's undo step already sets both points, which is all a resize changes.
+            registerMoveUndo(object: object, from: (resize.start, resize.end), to: points)
+        }
     }
 
     /// Applies a picked size to the single selected label, leaving the old one undoable.
@@ -1307,9 +1432,9 @@ class OverlayView: NSView, NSTextFieldDelegate {
         // Mid side handle drag, the drag so far becomes its own step and the rest of it
         // carries on from the new size, so neither change overwrites the other.
         let heldHandle = resizeHandle
-        endTextResize()
+        endResize()
         defer {
-            if let heldHandle { beginTextResize(heldHandle) }
+            if let heldHandle { beginResize(heldHandle, at: lastMousePosition) }
         }
 
         let original = textAnnotations[index]
@@ -1721,7 +1846,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
     @discardableResult
     func clearAll() -> Bool {
         cleanupActiveTextField()
-        endTextResize()
+        endResize()
         cancelTextBoxDrag()
 
         _ = endFreehandStroke(tool: .pen)
@@ -1857,6 +1982,8 @@ class OverlayView: NSView, NSTextFieldDelegate {
     
     func deleteSelectedObjects() {
         guard !selectedObjects.isEmpty else { return }
+        // Undo then brings back the size from before the drag along with the shape.
+        endResize()
 
         // Sort objects by type and index (descending) to delete from end first
         // This prevents index shifting issues

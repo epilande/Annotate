@@ -14,6 +14,8 @@ class OverlayWindow: NSPanel {
     private var isShiftCurrentlyPressed = false
     private var wasShiftPressedOnMouseDown = false
     private var isShiftConstraintActive = false
+    /// Whether the current press started on a resize handle, even once that resize has ended.
+    private var pressGrabbedHandle = false
 
     var fadeTimer: Timer?
     let fadeInterval: TimeInterval = 1.0 / 60.0
@@ -372,6 +374,8 @@ class OverlayWindow: NSPanel {
         cancelQuickPicker()
         cancelRegionPicker()
         restoreMouseCoalescing()
+        // Hiding mid-drag loses the mouse-up, and a resize left live would follow the next Shift.
+        overlayView.endResize()
         overlayView.discardRedactionSamples()
         super.orderOut(sender)
     }
@@ -413,6 +417,7 @@ class OverlayWindow: NSPanel {
         cancelQuickPicker()
         cancelRegionPicker()
         restoreMouseCoalescing()
+        if overlayView.isResizingShape { overlayView.endResize() }
         super.resignKey()
     }
 
@@ -1106,9 +1111,9 @@ class OverlayWindow: NSPanel {
         if commitLiveDrawing(), overlayView.fadeMode {
             startFadeLoop()
         }
-        // A box drag or side handle resize whose mouse-up never arrived must not carry into
-        // this gesture.
-        overlayView.endTextResize()
+        // A box drag or resize whose mouse-up never arrived must not carry into this gesture.
+        overlayView.endResize()
+        pressGrabbedHandle = false
         overlayView.textBoxDragStart = nil
         overlayView.textBoxDraftRect = nil
 
@@ -1138,10 +1143,12 @@ class OverlayWindow: NSPanel {
         
         // Handle selection mode
         if overlayView.currentTool == .select {
-            // Side handles sit on the bounding box, so they get first refusal on the click:
-            // grabbing one changes the label's width instead of dragging the selection.
-            if !shiftPressed, let handle = overlayView.textResizeHandle(at: startPoint) {
-                overlayView.beginTextResize(handle)
+            // Handles sit on the bounding box, so they get first refusal on the click: grabbing
+            // one resizes instead of dragging the selection. Shift on a corner keeps the shape's
+            // ratio; on a label's side it still toggles the selection.
+            if let handle = overlayView.handle(at: startPoint), handle.isCorner || !shiftPressed {
+                overlayView.beginResize(handle, at: startPoint)
+                pressGrabbedHandle = true
                 return
             }
 
@@ -1442,11 +1449,14 @@ class OverlayWindow: NSPanel {
             return
         }
         
-        // Side handle drag: the label changes width in place, it does not move with the cursor.
+        // Handle drag: the annotation changes size in place, it does not move with the cursor.
         if overlayView.resizeHandle != nil {
-            overlayView.updateTextResize(to: currentPoint)
+            updateResize(to: currentPoint)
             return
         }
+        // A picker or undo can end a resize while the button is down. The rest of that drag must
+        // not fall through and move the selection.
+        if pressGrabbedHandle && overlayView.currentTool == .select { return }
 
         // Handle selection dragging
         if overlayView.currentTool == .select && !overlayView.selectedObjects.isEmpty {
@@ -1674,6 +1684,9 @@ class OverlayWindow: NSPanel {
         overlayView.currentLine = nil
         overlayView.currentRectangle = nil
         overlayView.currentCircle = nil
+        // The picker about to open swallows the mouse-up. A label's resize stays live, so a size
+        // picked mid-drag still applies to it.
+        if overlayView.isResizingShape { overlayView.endResize() }
         overlayView.endRedactionDrag()
         overlayView.cancelTextBoxDrag()
     }
@@ -1684,6 +1697,7 @@ class OverlayWindow: NSPanel {
         cancelQuickPicker()
         restoreMouseCoalescing()
         cancelFreehandStroke()
+        overlayView.endResize()
     }
 
     private func beginUncoalescedFreehandInput() {
@@ -1716,12 +1730,12 @@ class OverlayWindow: NSPanel {
         // Commit before the selection and text branches below, which return early.
         commitLiveDrawing()
 
-        // Last, once a label drag or resize has ended: a label that expired meanwhile goes now
-        // instead of waiting for the next hold to end.
-        let endsLabelGesture = overlayView.draggedTextAnnotationIndex != nil || overlayView.resizeHandle != nil
+        // Last, once a label drag or any resize has ended: an annotation that expired meanwhile goes
+        // now instead of waiting for the next hold to end.
+        let endsLabelDragOrResize = overlayView.draggedTextAnnotationIndex != nil || overlayView.resizeHandle != nil
         defer {
             if overlayView.fadeMode {
-                if endsLabelGesture { overlayView.compactExpiredAnnotations() }
+                if endsLabelDragOrResize { overlayView.compactExpiredAnnotations() }
                 startFadeLoop()
             }
         }
@@ -1767,10 +1781,11 @@ class OverlayWindow: NSPanel {
             return
         }
         
-        // End a side handle drag before the move branch below, which would otherwise
-        // register a move undo for a selection that never moved.
-        if overlayView.resizeHandle != nil {
-            overlayView.endTextResize()
+        // End a handle drag before the move branch below, which would otherwise register a move
+        // undo for a selection that never moved, even when something else already ended the resize.
+        if pressGrabbedHandle {
+            pressGrabbedHandle = false
+            overlayView.endResize()
             return
         }
 
@@ -1917,6 +1932,15 @@ class OverlayWindow: NSPanel {
         isShiftCurrentlyPressed = shiftPressed
 
         overlayView.updateCursor()
+        // The shape follows a modifier right away, without waiting for the pointer to move.
+        if overlayView.isResizingShape {
+            updateResize(to: overlayView.lastMousePosition)
+        }
+    }
+
+    private func updateResize(to point: NSPoint) {
+        overlayView.updateResize(
+            to: point, keepsAspect: isShiftConstraintActive, fromCenter: isCenterModeActive)
     }
 
     private func recenterAnchorForCurrentShape() {
