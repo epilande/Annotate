@@ -69,6 +69,9 @@ extension SettingKey<Bool> {
     /// had no blue, so theirs number indigo, magenta, white, and black one lower.
     static var colorShortcutsIncludeBlue: Self { .bool("ColorShortcutsIncludeBlue") }
 
+    /// Whether Clear All has moved from its old default, Option + Delete, to Command + Delete.
+    static var clearAllUsesCommandDelete: Self { .bool("ClearAllUsesCommandDelete") }
+
     static var textBackground: Self { .bool("TextBackgroundOn") }
     /// Whether committing a label switches to the Select tool with that label selected.
     /// Off by default so text mode stays sticky.

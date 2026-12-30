@@ -160,7 +160,7 @@ Fade mode, toolbar visibility, size stepping, Clear All, Capture Screen, and Cap
 | <kbd>Space</kbd>                                      | **Toggle Fade Mode** | Switch between fade and persist modes                                      |
 | <kbd>Option</kbd> + <kbd>Command</kbd> + <kbd>T</kbd> | **Toggle Toolbar**   | Show or hide the floating overlay toolbar                                  |
 | <kbd>Delete</kbd>                                     | **Delete**           | Remove selected objects or most recent annotation                          |
-| <kbd>Option</kbd> + <kbd>Delete</kbd>                 | **Clear All**        | Remove all annotations                                                     |
+| <kbd>Command</kbd> + <kbd>Delete</kbd>                | **Clear All**        | Remove all annotations                                                     |
 | <kbd>Command</kbd> + <kbd>S</kbd>                     | **Capture Screen**   | Capture the display with its annotations as a PNG (see After Capture)      |
 | <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>  | **Capture Area**     | Drag out part of the display and capture it (see After Capture)            |
 | <kbd>Command</kbd> + <kbd>Z</kbd>                     | **Undo**             | Undo the last action                                                       |
@@ -377,7 +377,7 @@ The menu bar's **Undo**, **Redo**, and **Clear All** still work in Always-On Mod
 ### Deletion Controls
 
 - <kbd>Delete</kbd>: Removes the most recently added annotation.
-- <kbd>Option</kbd> + <kbd>Delete</kbd>: Clear all annotations from the screen.
+- <kbd>Command</kbd> + <kbd>Delete</kbd>: Clear all annotations from the screen.
 
 ### Shortcuts Actions
 
@@ -509,7 +509,7 @@ Customize keys and modifier combinations for tools and utilities, organized into
 
 The **Built-in Shortcuts** reference lists the fixed keys: Delete, Undo (Command + Z), Redo (Shift + Command + Z), and Escape. Editable bindings cannot conflict with another assigned action or a fixed editing command. Escape cancels recording without changing the binding.
 
-Each row can clear its shortcut (Not Set) or restore that row's default; **Reset All to Default** restores default keys and modifier combinations and leaves dimming unset. Bindings cannot reuse the Activation or Always-On shortcuts in General Settings; changing either global shortcut also checks for conflicts with tool and utility bindings. Defaults already used by a global shortcut stay Not Set when resetting. Existing custom bindings and cleared shortcuts are preserved on upgrade; if a new action’s default is already assigned, the new action starts as Not Set.
+Each row can clear its shortcut (Not Set) or restore that row's default; **Reset All to Default** restores default keys and modifier combinations and leaves dimming unset. Bindings cannot reuse the Activation or Always-On shortcuts in General Settings; changing either global shortcut also checks for conflicts with tool and utility bindings. Defaults already used by a global shortcut stay Not Set when resetting. Existing custom bindings and cleared shortcuts are preserved on upgrade; if a new action’s default is already assigned, the new action starts as Not Set. Clear All moves from its old default, Option + Delete, to Command + Delete, unless Command + Delete is already in use.
 
 **Colors** has a keycap under each palette color, all unassigned by default. Click a keycap to record a key for that color. Recording a key another color already has swaps the two colors' keys; a key used by any other action is rejected. **Use number keys for colors** clears the colors' number keys and binds <kbd>1</kbd> to <kbd>9</kbd> and <kbd>0</kbd> in palette order, with <kbd>0</kbd> for color 10. It skips any digit already assigned to another action and says which. Right-click a color to clear its shortcut or restore its default.
 

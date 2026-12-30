@@ -31,7 +31,7 @@ final class ToolbarAccessibilityTests: XCTestCase {
         ("toolbar.width", "Size", "Shortcut: w"),
         ("toolbar.fade", "Fade Mode", "Shortcut: Space"),
         ("toolbar.deleteLast", "Delete Last", "Shortcut: ⌫"),
-        ("toolbar.clearAll", "Clear All", "Shortcut: ⌥⌫"),
+        ("toolbar.clearAll", "Clear All", "Shortcut: ⌘⌫"),
         ("toolbar.undo", "Undo", "Shortcut: ⌘Z")
     ]
 

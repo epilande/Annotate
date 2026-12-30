@@ -230,10 +230,10 @@ final class KeyChordTests: XCTestCase {
         XCTAssertEqual(manager.action(for: chord), .toggleFade)
     }
 
-    func testOptionDeleteMatchesBackspaceAndForwardDelete() throws {
-        XCTAssertEqual(manager.action(for: try keyChord("\u{7f}", keyCode: 51, modifiers: .option)), .clearAll)
+    func testCommandDeleteMatchesBackspaceAndForwardDelete() throws {
+        XCTAssertEqual(manager.action(for: try keyChord("\u{7f}", keyCode: 51, modifiers: .command)), .clearAll)
         XCTAssertEqual(
-            manager.action(for: try keyChord("\u{f728}", keyCode: 117, modifiers: [.option, .function])), .clearAll)
+            manager.action(for: try keyChord("\u{f728}", keyCode: 117, modifiers: [.command, .function])), .clearAll)
         XCTAssertNil(manager.action(for: try keyChord("\u{7f}", keyCode: 51)))
     }
 

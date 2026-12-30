@@ -374,10 +374,10 @@ final class AlwaysOnFocusTests: XCTestCase {
 
         let space = try key(" ", 49)
         // The character the Clear All item is bound to (see `menuKeyEquivalent`).
-        let optionDelete = try key("\u{8}", 51, .option)
+        let commandDelete = try key("\u{8}", 51, .command)
         let undo = try key("z", 6, .command)
         let redo = try key("Z", 6, [.command, .shift])
-        for event in [space, optionDelete, undo, redo] {
+        for event in [space, commandDelete, undo, redo] {
             _ = menu.performKeyEquivalent(with: event)
             XCTAssertEqual(testDefaults.settings[.fadeMode], fadeMode, "\(event)")
             XCTAssertEqual(arrowCount, 1, "\(event)")
@@ -391,7 +391,7 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertEqual(arrowCount, 1)
         _ = menu.performKeyEquivalent(with: space)
         XCTAssertEqual(testDefaults.settings[.fadeMode], !fadeMode)
-        _ = menu.performKeyEquivalent(with: optionDelete)
+        _ = menu.performKeyEquivalent(with: commandDelete)
         XCTAssertEqual(arrowCount, 0)
     }
 
