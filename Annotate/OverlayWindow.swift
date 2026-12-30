@@ -1374,6 +1374,10 @@ class OverlayWindow: NSPanel {
     /// placing a label at the click.
     static let textBoxDragThreshold: CGFloat = 8
 
+    /// How far a Select drag has to travel before it's a selection rectangle and not a click
+    /// whose pointer slipped a little.
+    static let marqueeDragThreshold: CGFloat = 4
+
     /// Follows a Text-tool drag that started on empty canvas. Once it moves far enough
     /// sideways, the label the press opened gives way to a box outline.
     private func continueTextBoxDrag(to point: NSPoint) {
@@ -1731,9 +1735,11 @@ class OverlayWindow: NSPanel {
 
         // Handle rectangle selection end
         if overlayView.currentTool == .select && overlayView.isDrawingSelectionRect {
-            // A plain click never moves the end point. Mouse down already handled it, and an empty
-            // marquee would still select an outline shape whose hollow inside was clicked.
-            if let start = overlayView.selectionRectStart, let end = overlayView.selectionRectEnd, start != end {
+            // Below the threshold it was a click, which mouse down already handled. Its tiny marquee
+            // would still select an outline shape whose hollow inside was clicked.
+            if let start = overlayView.selectionRectStart, let end = overlayView.selectionRectEnd,
+                hypot(end.x - start.x, end.y - start.y) >= Self.marqueeDragThreshold
+            {
                 let rect = NSRect(
                     x: min(start.x, end.x),
                     y: min(start.y, end.y),

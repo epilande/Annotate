@@ -74,6 +74,13 @@ final class SelectClickTests: XCTestCase {
         XCTAssertEqual(view.selectedObjects, [])
     }
 
+    func testAClickThatSlipsAPointInTheEmptyCenterSelectsNothing() throws {
+        placeRectangle()
+        placeOval()
+        try window.sendMouseGesture(from: center, by: NSPoint(x: 2, y: -1))
+        XCTAssertEqual(view.selectedObjects, [])
+    }
+
     func testClickingTheEmptyCenterDeselectsOtherObjects() throws {
         placeRectangle()
         placeSelectedLine()
