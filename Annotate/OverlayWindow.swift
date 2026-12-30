@@ -1731,7 +1731,9 @@ class OverlayWindow: NSPanel {
 
         // Handle rectangle selection end
         if overlayView.currentTool == .select && overlayView.isDrawingSelectionRect {
-            if let start = overlayView.selectionRectStart, let end = overlayView.selectionRectEnd {
+            // A plain click never moves the end point. Mouse down already handled it, and an empty
+            // marquee would still select an outline shape whose hollow inside was clicked.
+            if let start = overlayView.selectionRectStart, let end = overlayView.selectionRectEnd, start != end {
                 let rect = NSRect(
                     x: min(start.x, end.x),
                     y: min(start.y, end.y),
