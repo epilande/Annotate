@@ -1404,7 +1404,8 @@ class OverlayView: NSView, NSTextFieldDelegate {
         defer {
             resizeHandle = nil
             resizeStart = nil
-            updateCornerCursorRects()
+            if case .shape = start { endRedactionDrag() }
+            updateCornerCursorRects(force: true)
         }
         switch start {
         case .label(let original, _):
@@ -1977,6 +1978,8 @@ class OverlayView: NSView, NSTextFieldDelegate {
     
     func deleteSelectedObjects() {
         guard !selectedObjects.isEmpty else { return }
+        // Undo then brings back the size from before the drag along with the shape.
+        endResize()
 
         // Sort objects by type and index (descending) to delete from end first
         // This prevents index shifting issues

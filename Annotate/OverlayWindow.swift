@@ -374,6 +374,8 @@ class OverlayWindow: NSPanel {
         cancelQuickPicker()
         cancelRegionPicker()
         restoreMouseCoalescing()
+        // Hiding mid-drag loses the mouse-up, and a resize left live would follow the next Shift.
+        overlayView.endResize()
         overlayView.discardRedactionSamples()
         super.orderOut(sender)
     }
@@ -415,6 +417,7 @@ class OverlayWindow: NSPanel {
         cancelQuickPicker()
         cancelRegionPicker()
         restoreMouseCoalescing()
+        if overlayView.isResizingShape { overlayView.endResize() }
         super.resignKey()
     }
 
@@ -1695,7 +1698,6 @@ class OverlayWindow: NSPanel {
         restoreMouseCoalescing()
         cancelFreehandStroke()
         overlayView.endResize()
-        overlayView.endRedactionDrag()
     }
 
     private func beginUncoalescedFreehandInput() {
@@ -1728,12 +1730,12 @@ class OverlayWindow: NSPanel {
         // Commit before the selection and text branches below, which return early.
         commitLiveDrawing()
 
-        // Last, once a label drag or resize has ended: a label that expired meanwhile goes now
-        // instead of waiting for the next hold to end.
-        let endsLabelGesture = overlayView.draggedTextAnnotationIndex != nil || overlayView.resizeHandle != nil
+        // Last, once a label drag or any resize has ended: an annotation that expired meanwhile goes
+        // now instead of waiting for the next hold to end.
+        let endsLabelDragOrResize = overlayView.draggedTextAnnotationIndex != nil || overlayView.resizeHandle != nil
         defer {
             if overlayView.fadeMode {
-                if endsLabelGesture { overlayView.compactExpiredAnnotations() }
+                if endsLabelDragOrResize { overlayView.compactExpiredAnnotations() }
                 startFadeLoop()
             }
         }
@@ -1780,8 +1782,9 @@ class OverlayWindow: NSPanel {
         }
         
         // End a handle drag before the move branch below, which would otherwise register a move
-        // undo for a selection that never moved.
-        if overlayView.resizeHandle != nil {
+        // undo for a selection that never moved, even when something else already ended the resize.
+        if pressGrabbedHandle {
+            pressGrabbedHandle = false
             overlayView.endResize()
             return
         }

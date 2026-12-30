@@ -25,9 +25,11 @@ final class SelectResizeTests: XCTestCase {
         window = makeOverlay()
         sampler = StubRedactionSampler()
         view.redactionSampler = sampler
+        view.pickerUserDefaultsOverride = TestUserDefaults.create()
     }
 
     override func tearDown() {
+        view.pickerUserDefaultsOverride = nil
         window.stopFadeLoop()
         window.close()
         window = nil
@@ -176,6 +178,7 @@ final class SelectResizeTests: XCTestCase {
         window.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 455, y: 305)))
         XCTAssertEqual(view.rectangles[0].bounds, NSRect(x: 200, y: 200, width: 250, height: 100))
         XCTAssertEqual(view.resizeHandle, .corner(x: .max, y: .max))
+        try asOneStep { window.mouseUp(with: try mouse(.leftMouseUp, NSPoint(x: 455, y: 305))) }
     }
 
     // MARK: - Undo
@@ -403,12 +406,16 @@ final class SelectResizeTests: XCTestCase {
                 self.window.cancelQuickPicker()
             }),
             ("Always-On", { self.window.prepareForAlwaysOnMode() }),
+            ("hiding the overlay", { self.window.orderOut(nil) }),
+            ("losing the keyboard", { self.window.resignKey() }),
         ]
         for (name, interrupt) in interruptions {
             view.currentTool = .select
             try startResizing()
             asOneStep(interrupt)
             XCTAssertNil(view.resizeHandle, name)
+            try pressModifiers(.shift)
+            try pressModifiers([])
             try finishDrag()
             XCTAssertEqual(view.rectangles[0].bounds, resized, name)
 
@@ -426,14 +433,52 @@ final class SelectResizeTests: XCTestCase {
         XCTAssertTrue(canUndo)
     }
 
-    func testDeletingTheShapeMidResizeEndsTheGesture() throws {
+    func testUndoingADeleteMidResizeBringsBackTheOldSize() throws {
+        try startResizing()
+        asOneStep { view.deleteSelectedObjects() }
+        try finishDrag()
+        XCTAssertTrue(view.rectangles.isEmpty)
+        view.undo()
+        XCTAssertEqual(view.rectangles.map(\.bounds), [NSRect(x: 200, y: 200, width: 200, height: 100)])
+        XCTAssertFalse(canUndo)
+    }
+
+    func testUndoMidResizeUndoesItAndIgnoresTheRestOfTheDrag() throws {
+        try startResizing()
+        window.undoManager?.groupsByEvent = true
+        view.undo()
+        window.undoManager?.groupsByEvent = false
+        try finishDrag()
+        XCTAssertEqual(view.rectangles.map(\.bounds), [NSRect(x: 200, y: 200, width: 200, height: 100)])
+        XCTAssertFalse(canUndo)
+    }
+
+    func testAShapeThatFadesAwayMidResizeEndsTheGesture() throws {
         try startResizing()
         view.rectangles = []
         view.selectedObjects = []
         try finishDrag()
-        XCTAssertTrue(view.rectangles.isEmpty)
         XCTAssertNil(view.resizeHandle)
         XCTAssertFalse(canUndo)
+    }
+
+    func testAnInterruptedResizeRegistersNoLeftoverMove() throws {
+        try startResizing()
+        // A move that a picker cut off leaves its start behind.
+        view.selectionOriginalData = [.rectangle(index: 0): (NSPoint.zero, NSPoint(x: 10, y: 10))]
+        asOneStep { view.endResize() }
+        try finishDrag()
+        view.undo()
+        XCTAssertFalse(canUndo, "Only the resize was a step")
+    }
+
+    func testInterruptingARedactionResizeEndsItsLivePreview() throws {
+        placeRectangle(style: .pixelate)
+        window.mouseDown(with: try mouse(.leftMouseDown, topRight))
+        window.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 455, y: 325)))
+        asOneStep { view.currentTool = .pen }
+        try sampleUntilSettled()
+        XCTAssertNil(view.redactionSnapshot, "Nothing needs the picture of the screen anymore")
     }
 
     // MARK: - Pixels
