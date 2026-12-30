@@ -263,7 +263,7 @@ Hide confidential content before you take a screenshot or share your screen:
 - Use **Solid** for passwords and other secrets. Pixelate and Blur keep the rough shape of the content, which can sometimes be partly recovered
 - A redaction hides whatever was drawn before it; annotations you add afterwards draw on top of it
 - Redactions never fade, even in Fade Mode. Remove them with Delete, the Eraser, Clear All, or undo
-- Click anywhere inside a redaction with the Select tool to move it; it resamples at its new spot
+- Click anywhere inside a redaction with the Select tool to move it, or drag a corner handle to resize it. Pixelate and Blur resample at the new spot and size
 
 > [!NOTE]
 > Pixelate and Blur read the screen under the rectangle, which macOS gates behind **Screen Recording** permission. Annotate asks for it when you pick one of those styles in Settings → Tools (never from the overlay, where the system dialog would be hidden), and uses a solid fill until it is granted (macOS may ask you to relaunch Annotate). Settings → Capture shows whether it is granted. With a whiteboard or blackboard showing, redactions always draw solid.
@@ -316,6 +316,12 @@ The Select tool allows you to manipulate existing annotations with precision:
 
   - Click anywhere inside the blue bounding box and drag to move selected objects
   - Multiple selected objects move together, maintaining their relative positions
+
+- **Resize Shapes**:
+
+  - Select a single rectangle, oval, or redaction, then drag a corner handle on its bounding box. The opposite corner stays put, and dragging past it flips the shape
+  - Hold <kbd>Shift</kbd> to keep the shape's proportions, <kbd>Option</kbd> to resize from the center, or both
+  - A selected label has left and right handles for its width instead (see [Text Annotations](#text-annotations))
 
 - **Copy/Paste/Cut/Duplicate**:
 

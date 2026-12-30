@@ -142,12 +142,6 @@ enum SelectedObject: Equatable, Hashable {
     }
 }
 
-/// The side handles on a single selected label. They only change the label's width: the
-/// text rewraps, the height follows the content, and the font size stays where it is.
-enum TextResizeHandle: CaseIterable, Hashable {
-    case left, right
-}
-
 /// A freehand stroke point and the event time it was drawn at.
 struct TimedPoint {
     var point: NSPoint
