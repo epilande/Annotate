@@ -1876,7 +1876,9 @@ class OverlayWindow: NSPanel {
                 AppDelegate.shared?.toggleOverlay()
             }
         case 51, 117:  // Delete/Backspace and Forward Delete
-            if !event.modifierFlags.contains(.option) {
+            // Only the reserved chords: Command + Delete and Option + Delete belong to Clear All
+            // or whatever they are bound to, and do nothing when unbound.
+            if ShortcutBinding(chord: chord)?.isReserved == true {
                 overlayView.deleteLastItem()
             }
         default:
@@ -2493,6 +2495,15 @@ class OverlayWindow: NSPanel {
             return regionPicker.handleKey(chord)
         }
         if handleQuickPickerKeyDown(chord) || handleOverlayShortcut(chord) { return true }
+
+        // Command + Delete deletes to the start of the line while a label is being typed. Hand it
+        // to the editor here: AppKit offers a declined key equivalent to the status menu next,
+        // whose Clear All item would take it.
+        if isEditingAnnotationText, ShortcutBinding("\u{7f}", modifiers: .command).matches(chord) {
+            let editor = overlayView.activeTextField?.currentEditor() ?? (firstResponder as? NSText)
+            editor?.keyDown(with: event)
+            return true
+        }
 
         // Command+W closes the overlay, following the layout's Command layer (see `KeyChord`).
         // It runs here, ahead of the text field and `keyDown`, so it also works while a label is

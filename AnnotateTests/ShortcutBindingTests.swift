@@ -100,6 +100,64 @@ final class ShortcutBindingTests: XCTestCase {
         XCTAssertEqual(relaunched.binding(for: .color(.slot7)), .unassigned)
     }
 
+    // MARK: - Clear All's move from Option + Delete to Command + Delete
+
+    private static let optionDelete = ShortcutBinding("\u{7f}", modifiers: .option)
+    private static let commandDelete = ShortcutBinding("\u{7f}", modifiers: .command)
+
+    /// Launches twice on defaults from before the move, prepared by `store`, and returns Clear
+    /// All's binding, which the second launch must not change.
+    private func clearAllAfterUpgrade(_ store: (SettingsStore) -> Void) -> ShortcutBinding {
+        TestUserDefaults.clear(defaults)
+        store(defaults.settings)
+        manager = ShortcutManager(userDefaults: defaults) { [weak self] in self?.globalShortcuts[$0] }
+        let first = manager.binding(for: .clearAll)
+        manager = ShortcutManager(userDefaults: defaults) { [weak self] in self?.globalShortcuts[$0] }
+        XCTAssertEqual(manager.binding(for: .clearAll), first, "The second launch changed it")
+        return first
+    }
+
+    func testClearAllOnTheOldDefaultMovesToCommandDelete() {
+        XCTAssertEqual(ShortcutKey.clearAll.defaultBinding, Self.commandDelete)
+        XCTAssertEqual(clearAllAfterUpgrade { _ in }, Self.commandDelete, "Never stored")
+        XCTAssertEqual(
+            clearAllAfterUpgrade { $0[.shortcut(.clearAll)] = Self.optionDelete }, Self.commandDelete, "Stored")
+        XCTAssertFalse(defaults.settings.hasValue(for: .shortcut(.clearAll)))
+    }
+
+    func testCustomAndClearedClearAllBindingsSurviveTheMove() {
+        for binding in [ShortcutBinding("k", modifiers: .command), ShortcutBinding("j"), .unassigned] {
+            XCTAssertEqual(clearAllAfterUpgrade { $0[.shortcut(.clearAll)] = binding }, binding)
+        }
+    }
+
+    func testClearAllKeepsOptionDeleteWhenCommandDeleteIsTaken() {
+        let stores: [(SettingsStore) -> Void] = [{ _ in }, { $0[.shortcut(.clearAll)] = Self.optionDelete }]
+        for store in stores {
+            let binding = clearAllAfterUpgrade {
+                store($0)
+                $0[.shortcut(.toggleFade)] = Self.commandDelete
+            }
+            XCTAssertEqual(binding, Self.optionDelete)
+            XCTAssertEqual(manager.binding(for: .toggleFade), Self.commandDelete)
+        }
+
+        globalShortcuts[.toggleOverlay] = .init(.delete, modifiers: .command)
+        for store in stores {
+            XCTAssertEqual(clearAllAfterUpgrade(store), Self.optionDelete, "A global shortcut has it")
+        }
+        // Freeing the key later doesn't move Clear All on its own, but restoring the default does.
+        globalShortcuts = [:]
+        XCTAssertEqual(ShortcutManager(userDefaults: defaults) { _ in nil }.binding(for: .clearAll), Self.optionDelete)
+        XCTAssertTrue(manager.resetToDefault(tool: .clearAll))
+        XCTAssertEqual(manager.binding(for: .clearAll), Self.commandDelete)
+    }
+
+    func testChoosingOptionDeleteAfterTheMoveSticks() {
+        XCTAssertTrue(manager.setShortcut(Self.optionDelete, for: .clearAll))
+        XCTAssertEqual(ShortcutManager(userDefaults: defaults) { _ in nil }.binding(for: .clearAll), Self.optionDelete)
+    }
+
     func testModifierBindingsPersistAndCompareWholeChord() {
         let chord = ShortcutBinding("p", modifiers: [.command, .option])
         XCTAssertTrue(manager.setShortcut(chord, for: .toggleFade))
@@ -162,9 +220,9 @@ final class ShortcutBindingTests: XCTestCase {
         XCTAssertEqual(manager.action(for: try keyChord(chord)), .toggleToolbar)
         XCTAssertNil(manager.action(for: try keyChord(event("t", keyCode: 17, modifiers: [.option, .command, .shift]))))
         XCTAssertEqual(manager.action(for: try keyChord(event("", keyCode: 49))), .toggleFade)
-        XCTAssertEqual(manager.action(for: try keyChord(event("", keyCode: 51, modifiers: .option))), .clearAll)
+        XCTAssertEqual(manager.action(for: try keyChord(event("", keyCode: 51, modifiers: .command))), .clearAll)
         XCTAssertEqual(
-            manager.action(for: try keyChord(event("", keyCode: 117, modifiers: [.option, .function]))), .clearAll)
+            manager.action(for: try keyChord(event("", keyCode: 117, modifiers: [.command, .function]))), .clearAll)
         XCTAssertNil(manager.action(for: try keyChord(event("", keyCode: 0))))
         XCTAssertFalse(manager.matches("", tool: .toggleBackgroundDimming))
     }
@@ -180,7 +238,7 @@ final class ShortcutBindingTests: XCTestCase {
         XCTAssertEqual(manager.allShortcuts[.toggleFade], "⌥⌘J")
     }
 
-    func testRecordingCapturesSpaceAndOptionDeleteWithoutTextEntry() throws {
+    func testRecordingCapturesSpaceAndCommandDeleteWithoutTextEntry() throws {
         manager.clearShortcut(tool: .toggleFade)
         let space = ShortcutRecordingEventHandler.handle(
             try event("", keyCode: 49), editingShortcut: .toggleFade, manager: manager)
@@ -188,7 +246,7 @@ final class ShortcutBindingTests: XCTestCase {
         XCTAssertEqual(manager.binding(for: .toggleFade), ShortcutBinding(" "))
         manager.clearShortcut(tool: .clearAll)
         let delete = ShortcutRecordingEventHandler.handle(
-            try event("", keyCode: 51, modifiers: .option), editingShortcut: .clearAll, manager: manager)
+            try event("", keyCode: 51, modifiers: .command), editingShortcut: .clearAll, manager: manager)
         XCTAssertNil(delete.error)
         XCTAssertEqual(manager.binding(for: .clearAll), ShortcutKey.clearAll.defaultBinding)
         XCTAssertEqual(manager.binding(for: .clearAll).menuKeyEquivalent, "\u{8}")
@@ -230,6 +288,7 @@ final class ShortcutBindingTests: XCTestCase {
         XCTAssertFalse(manager.setShortcut(ShortcutBinding("r", modifiers: .command), for: .toggleFade))
         XCTAssertTrue(manager.setShortcut(ShortcutBinding("r", modifiers: [.command, .shift]), for: .toggleFade))
         XCTAssertFalse(manager.setShortcut(ShortcutBinding("\u{7f}", modifiers: .shift), for: .toggleFade))
+        XCTAssertFalse(manager.setShortcut(ShortcutBinding("\u{7f}", modifiers: [.command, .shift]), for: .toggleFade))
     }
 
     func testEscapeAndOutsideClickCancelWithoutChangingBinding() throws {

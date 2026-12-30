@@ -474,7 +474,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         case #selector(showColorPicker(_:)), #selector(showLineWidthPicker(_:)):
             return pickerOverlayWindow != nil
         case #selector(toggleFadeMode(_:)), #selector(clearAllAnnotations):
-            // Space / Option-Delete become menu equivalents and must not fire
+            // Space / Command-Delete become menu equivalents and must not fire
             // while Settings (or any other window) is key.
             return canEditOverlayFromMenu
         case #selector(undo), #selector(redo):

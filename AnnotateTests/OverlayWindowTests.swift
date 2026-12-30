@@ -729,7 +729,7 @@ final class OverlayWindowTests: XCTestCase, Sendable {
         XCTAssertTrue(window.overlayView.paths.isEmpty)
     }
 
-    func testOptionDeleteMidDragCancelsStrokeOnAnEmptyCanvas() {
+    func testCommandDeleteMidDragCancelsStrokeOnAnEmptyCanvas() {
         NSEvent.isMouseCoalescingEnabled = true
         window.overlayView.currentTool = .pen
         window.mouseDown(with: TestEvents.createMouseEvent(
@@ -742,7 +742,7 @@ final class OverlayWindowTests: XCTestCase, Sendable {
         window.keyDown(with: TestEvents.createKeyEvent(
             type: .keyDown,
             keyCode: 51,
-            modifierFlags: .option
+            modifierFlags: .command
         )!)
 
         XCTAssertNil(window.overlayView.currentPath)

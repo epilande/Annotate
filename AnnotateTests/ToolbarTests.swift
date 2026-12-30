@@ -1477,21 +1477,44 @@ final class ToolbarTests: XCTestCase {
         XCTAssertFalse(spy.didToggleFade)
     }
 
-    func testRemappedClearAllDoesNotLeaveOptionDeleteActive() throws {
+    func testRemappedClearAllDoesNotLeaveCommandDeleteActive() throws {
         let shortcuts = ShortcutManager.shared
         XCTAssertTrue(shortcuts.setShortcut(ShortcutBinding("j", modifiers: .option), for: .clearAll))
         window.overlayView.fadeMode = false
         window.overlayView.currentTool = .pen
         window.overlayView.paths.append(TestFactory.createDrawingPath())
         window.overlayView.paths.append(TestFactory.createDrawingPath())
-        window.sendEvent(try shortcutEvent("", keyCode: 51, modifiers: .option))
-        XCTAssertEqual(window.overlayView.paths.count, 2)
+        window.keyDown(with: try shortcutEvent("", keyCode: 51, modifiers: .command))
+        XCTAssertEqual(window.overlayView.paths.count, 2, "Unbound, it doesn't fall back to Delete")
         window.sendEvent(try shortcutEvent("j", keyCode: 38, modifiers: .option))
         XCTAssertTrue(window.overlayView.paths.isEmpty)
         window.overlayView.undo()
         XCTAssertEqual(window.overlayView.paths.count, 2)
         window.keyDown(with: try shortcutEvent("", keyCode: 51))
         XCTAssertEqual(window.overlayView.paths.count, 1, "Bare Delete stays fixed")
+    }
+
+    func testCommandDeleteEditsTheLabelBeingTypedInsteadOfClearing() throws {
+        appDelegate.setupStatusBarItem()
+        installedStatusItem = true
+        appDelegate.overlayKeyWindowOverride = true
+        window.overlayView.fadeMode = false
+        window.overlayView.paths.append(TestFactory.createDrawingPath())
+        let field = try XCTUnwrap(startEditingAnnotationText())
+        let editor = try XCTUnwrap(field.currentEditor())
+        editor.string = "first\nsecond line"
+        editor.selectedRange = NSRange(location: 12, length: 0)
+        let commandDelete = try shortcutEvent("\u{7f}", keyCode: 51, modifiers: .command)
+
+        // Returning true is what keeps AppKit from offering the key to the status menu.
+        XCTAssertTrue(window.performKeyEquivalent(with: commandDelete))
+        XCTAssertEqual(editor.string, "first\n line")
+        XCTAssertEqual(window.overlayView.paths.count, 1)
+        XCTAssertNotNil(window.overlayView.activeTextField, "The label is still being typed")
+
+        window.overlayView.cancelTextAnnotation()
+        XCTAssertTrue(window.performKeyEquivalent(with: commandDelete))
+        XCTAssertTrue(window.overlayView.paths.isEmpty)
     }
 
     func testRemappedSizeStepsRepeatAndUseTheActiveToolLadder() throws {

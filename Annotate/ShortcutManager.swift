@@ -85,7 +85,8 @@ struct ShortcutBinding: Equatable, Hashable {
 
     var isReserved: Bool {
         if key == "\u{1b}" || key == "\t" || key == "\r" { return true }
-        if key == "\u{7f}" && !modifiers.contains(.option) { return true }
+        // Exactly Command, or any chord with Option, is free for Clear All or another action.
+        if key == "\u{7f}" { return modifiers != .command && !modifiers.contains(.option) }
         guard modifiers.contains(.command) else { return false }
         // Match the fixed handlers' modifier rules, including selection commands which
         // currently accept additional modifiers. Unrelated chords remain available.
@@ -182,7 +183,7 @@ enum ShortcutKey: String, CaseIterable {
         case .toggleToolbar: return ShortcutBinding("t", modifiers: [.option, .command])
         case .decreaseSize: return ShortcutBinding("[")
         case .increaseSize: return ShortcutBinding("]")
-        case .clearAll: return ShortcutBinding("\u{7f}", modifiers: .option)
+        case .clearAll: return ShortcutBinding("\u{7f}", modifiers: .command)
         case .captureScreen: return ShortcutBinding("s", modifiers: .command)
         case .captureArea: return ShortcutBinding("s", modifiers: [.shift, .command])
         default: return ShortcutBinding(rawValue)
@@ -243,6 +244,7 @@ class ShortcutManager: @unchecked Sendable {
         self.settings = SettingsStore(defaults: userDefaults)
         self.globalShortcutProvider = globalShortcutProvider
         makeRoomForBlueShortcut()
+        moveClearAllToCommandDelete()
         // Existing assignments win over newly introduced defaults. Persist the unbound state
         // so clearing the old assignment later does not silently enable a second action.
         // Every other action counts, including other newly editable ones a user already customized.
@@ -273,6 +275,25 @@ class ShortcutManager: @unchecked Sendable {
         }
         settings.removeValue(for: .shortcut(.color6))
         settings[.colorShortcutsIncludeBlue] = true
+    }
+
+    /// Moves Clear All from Option + Delete, its default up to 1.9.0, to the current default,
+    /// whether the old one was stored or only implied. Custom and cleared bindings stay. When
+    /// something else already has the new default, Clear All keeps Option + Delete. Runs once,
+    /// so choosing Option + Delete afterwards sticks.
+    private func moveClearAllToCommandDelete() {
+        guard !settings[.clearAllUsesCommandDelete] else { return }
+        let oldDefault = ShortcutBinding("\u{7f}", modifiers: .option)
+        let newDefault = ShortcutKey.clearAll.defaultBinding
+        // With nothing stored, `binding(for:)` already reads as the new default.
+        if [oldDefault, newDefault].contains(binding(for: .clearAll)) {
+            if isShortcutTaken(newDefault, excluding: .clearAll), !isShortcutTaken(oldDefault, excluding: .clearAll) {
+                settings[.shortcut(.clearAll)] = oldDefault
+            } else {
+                settings.removeValue(for: .shortcut(.clearAll))
+            }
+        }
+        settings[.clearAllUsesCommandDelete] = true
     }
 
     func binding(for tool: ShortcutKey) -> ShortcutBinding {
