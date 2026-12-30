@@ -2,7 +2,7 @@ import XCTest
 
 @testable import Annotate
 
-/// Corner handle drags with the Select tool, through real mouse events.
+/// Handle drags with the Select tool, through real mouse events.
 @MainActor
 final class SelectResizeTests: XCTestCase {
     var window: OverlayWindow!
@@ -65,6 +65,24 @@ final class SelectResizeTests: XCTestCase {
         view.circles = [oval]
         view.selectedObjects = [.circle(index: 0)]
     }
+
+    private func placeLine() {
+        view.lines = [Line(startPoint: start, endPoint: end, color: .red, lineWidth: 3)]
+        view.selectedObjects = [.line(index: 0)]
+    }
+
+    private func placeArrow() {
+        view.arrows = [TestFactory.createArrow(start: start, end: end)]
+        view.selectedObjects = [.arrow(index: 0)]
+    }
+
+    /// The two stored points of the line or arrow under test.
+    private func ends(_ object: SelectedObject) throws -> [NSPoint] {
+        let points = try XCTUnwrap(view.getObjectPosition(object) as? (NSPoint, NSPoint))
+        return [points.0, points.1]
+    }
+
+    private var handles: [ResizeHandle] { view.handleSpots().map(\.handle) }
 
     private func mouse(_ type: NSEvent.EventType, _ point: NSPoint) throws -> NSEvent {
         try XCTUnwrap(TestEvents.createMouseEvent(type: type, location: point))
@@ -130,6 +148,123 @@ final class SelectResizeTests: XCTestCase {
         try window.sendMouseGesture(from: topRight, by: NSPoint(x: 50, y: 0))
         XCTAssertTrue(view.isPointCovered(older, over: 5))
         XCTAssertFalse(view.isPointCovered(older, over: 15))
+    }
+
+    // MARK: - Dragging an edge
+
+    func testDraggingAnEdgeChangesOneAxisOnly() throws {
+        let drags: [(press: NSPoint, expected: NSRect)] = [
+            (NSPoint(x: 405, y: 250), NSRect(x: 200, y: 200, width: 230, height: 100)),
+            (NSPoint(x: 195, y: 250), NSRect(x: 230, y: 200, width: 170, height: 100)),
+            (NSPoint(x: 300, y: 305), NSRect(x: 200, y: 200, width: 200, height: 120)),
+            (NSPoint(x: 300, y: 195), NSRect(x: 200, y: 220, width: 200, height: 80)),
+        ]
+        for flags in [NSEvent.ModifierFlags(), .shift] {
+            for (press, expected) in drags {
+                placeRectangle(style: .pixelate)
+                try window.sendMouseGesture(from: press, by: NSPoint(x: 30, y: 20), modifierFlags: flags)
+                XCTAssertEqual(view.rectangles[0].bounds, expected)
+                placeOval()
+                try window.sendMouseGesture(from: press, by: NSPoint(x: 30, y: 20), modifierFlags: flags)
+                XCTAssertEqual(view.circles[0].bounds, expected)
+            }
+        }
+    }
+
+    func testAnEdgeDragIsOneUndoStepAndRedoes() throws {
+        placeRectangle()
+        try window.sendMouseGesture(from: NSPoint(x: 405, y: 250), by: NSPoint(x: 30, y: 20))
+        view.undo()
+        XCTAssertEqual(view.rectangles[0].bounds, NSRect(x: 200, y: 200, width: 200, height: 100))
+        XCTAssertFalse(canUndo)
+        view.redo()
+        XCTAssertEqual(view.rectangles[0].bounds, NSRect(x: 200, y: 200, width: 230, height: 100))
+    }
+
+    // MARK: - Dragging the end of a line
+
+    func testDraggingAnEndMovesOnlyThatEndAsOneUndoStep() throws {
+        placeLine()
+        placeArrow()
+        for object in [SelectedObject.line(index: 0), .arrow(index: 0)] {
+            for (press, moved) in [
+                (start, [NSPoint(x: 230, y: 220), end]), (end, [start, NSPoint(x: 430, y: 320)]),
+            ] {
+                view.selectedObjects = [object]
+                try window.sendMouseGesture(from: press, by: NSPoint(x: 30, y: 20))
+                XCTAssertEqual(try ends(object), moved)
+                XCTAssertEqual(view.selectedObjects, [object])
+
+                view.undo()
+                XCTAssertEqual(try ends(object), [start, end])
+                XCTAssertFalse(canUndo)
+                view.redo()
+                XCTAssertEqual(try ends(object), moved)
+                view.undo()
+            }
+        }
+    }
+
+    func testShiftSnapsAnEndLikeDrawingALine() throws {
+        let target = NSPoint(x: 420, y: 210)
+        view.currentTool = .line
+        try window.sendMouseGesture(
+            from: start, by: NSPoint(x: target.x - start.x, y: target.y - start.y), modifierFlags: .shift)
+        let drawn = try ends(.line(index: 0))
+        XCTAssertEqual(drawn[1].y, start.y, accuracy: 0.001)
+
+        view.currentTool = .select
+        placeArrow()
+        try window.sendMouseGesture(
+            from: end, by: NSPoint(x: target.x - end.x, y: target.y - end.y), modifierFlags: .shift)
+        let dragged = try ends(.arrow(index: 0))
+        XCTAssertEqual(dragged[0], start)
+        XCTAssertEqual(dragged[1].x, drawn[1].x, accuracy: 0.001)
+        XCTAssertEqual(dragged[1].y, drawn[1].y, accuracy: 0.001)
+        XCTAssertEqual(view.selectedObjects, [.arrow(index: 0)], "Shift on a handle doesn't toggle the selection")
+    }
+
+    func testShiftPressedMidDragSnapsRightAway() throws {
+        placeLine()
+        let free = NSPoint(x: 420, y: 210)
+        window.mouseDown(with: try mouse(.leftMouseDown, end))
+        window.mouseDragged(with: try mouse(.leftMouseDragged, free))
+        try pressModifiers(.shift)
+        XCTAssertEqual(try ends(.line(index: 0))[1].y, start.y, accuracy: 0.001)
+        try pressModifiers([])
+        XCTAssertEqual(try ends(.line(index: 0)), [start, free])
+        try asOneStep { window.mouseUp(with: try mouse(.leftMouseUp, free)) }
+    }
+
+    func testAPressOnAnEndThatChangesNothingAddsNoStep() throws {
+        placeArrow()
+        for flags in [NSEvent.ModifierFlags(), .shift, .option] {
+            try window.sendMouseGesture(from: end, modifierFlags: flags)
+        }
+        XCTAssertEqual(try ends(.arrow(index: 0)), [start, end])
+        XCTAssertFalse(canUndo)
+    }
+
+    func testAnInterruptedEndDragSettlesAndIgnoresTheRest() throws {
+        for interrupt in [{ self.window.prepareForAlwaysOnMode() }, { self.view.currentTool = .pen }] {
+            view.currentTool = .select
+            placeArrow()
+            window.mouseDown(with: try mouse(.leftMouseDown, end))
+            window.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 430, y: 320)))
+            asOneStep(interrupt)
+            XCTAssertNil(view.resizeHandle)
+            try finishDrag()
+            XCTAssertEqual(try ends(.arrow(index: 0)), [start, NSPoint(x: 430, y: 320)])
+            view.undo()
+            XCTAssertEqual(try ends(.arrow(index: 0)), [start, end])
+            XCTAssertFalse(canUndo)
+        }
+    }
+
+    func testDraggingTheMiddleOfALineMovesAllOfIt() throws {
+        placeLine()
+        try window.sendMouseGesture(from: NSPoint(x: 300, y: 250), by: NSPoint(x: 10, y: 10))
+        XCTAssertEqual(try ends(.line(index: 0)), [NSPoint(x: 210, y: 210), NSPoint(x: 410, y: 310)])
     }
 
     // MARK: - Modifiers
@@ -314,7 +449,7 @@ final class SelectResizeTests: XCTestCase {
 
     // MARK: - What has handles
 
-    func testOnlyASingleShapeHasCornerHandles() {
+    func testOnlyASingleAnnotationHasHandles() {
         placeRectangle()
         placeOval()
         view.lines = [Line(startPoint: start, endPoint: end, color: .red, lineWidth: 3)]
@@ -329,28 +464,36 @@ final class SelectResizeTests: XCTestCase {
 
         for object in [SelectedObject.rectangle(index: 0), .circle(index: 0)] {
             view.selectedObjects = [object]
-            XCTAssertEqual(view.resizeHandles(), ResizeHandle.corners, "\(object)")
+            XCTAssertEqual(handles.count, 8, "\(object)")
+        }
+        for object in [SelectedObject.line(index: 0), .arrow(index: 0)] {
+            view.selectedObjects = [object]
+            XCTAssertEqual(handles, [.start, .end], "\(object)")
         }
         let others: [SelectedObject] = [
-            .line(index: 0), .arrow(index: 0), .path(index: 0), .highlight(index: 0), .counter(index: 0),
+            .path(index: 0), .highlight(index: 0), .counter(index: 0),
         ]
         for object in others {
             view.selectedObjects = [object]
-            XCTAssertEqual(view.resizeHandles(), [], "\(object)")
+            XCTAssertEqual(handles, [], "\(object)")
         }
         view.selectedObjects = [.text(index: 0)]
-        XCTAssertEqual(view.resizeHandles(), ResizeHandle.labelSides)
-        view.selectedObjects = [.rectangle(index: 0), .circle(index: 0)]
-        XCTAssertEqual(view.resizeHandles(), [])
+        XCTAssertEqual(handles, [.left, .right])
+        for pair: Set<SelectedObject> in [
+            [.rectangle(index: 0), .circle(index: 0)], [.line(index: 0), .arrow(index: 0)],
+        ] {
+            view.selectedObjects = pair
+            XCTAssertEqual(handles, [])
+        }
     }
 
-    func testCornerHandlesNeedTheSelectToolAndAnEditableOverlay() {
+    func testHandlesNeedTheSelectToolAndAnEditableOverlay() {
         placeRectangle()
         view.currentTool = .pen
-        XCTAssertEqual(view.resizeHandles(), [])
+        XCTAssertEqual(handles, [])
         view.currentTool = .select
         view.isReadOnlyMode = true
-        XCTAssertEqual(view.resizeHandles(), [])
+        XCTAssertEqual(handles, [])
         XCTAssertNil(view.handle(at: topRight))
         view.isReadOnlyMode = false
         XCTAssertEqual(view.handle(at: topRight), .corner(x: .max, y: .max))
@@ -524,26 +667,37 @@ final class SelectResizeTests: XCTestCase {
             && min(color.redComponent, color.greenComponent, color.blueComponent) > 0.9
     }
 
-    func testCornerHandlesArePaintedOnASingleShapeOnly() throws {
-        let corners = [bottomLeft, NSPoint(x: 405, y: 195), NSPoint(x: 195, y: 305), topRight]
+    func testHandlesArePaintedOnASingleShapeOnly() throws {
+        let points = [
+            bottomLeft, NSPoint(x: 405, y: 195), NSPoint(x: 195, y: 305), topRight,
+            NSPoint(x: 300, y: 195), NSPoint(x: 300, y: 305), NSPoint(x: 195, y: 250), NSPoint(x: 405, y: 250),
+        ]
         placeRectangle()
-        let single = try render()
-        for corner in corners {
-            XCTAssertTrue(try isWhite(at: corner, in: single), "\(corner)")
-        }
+        try assertHandles(at: points, painted: true)
 
         placeOval()
         view.selectedObjects = [.rectangle(index: 0), .circle(index: 0)]
-        let several = try render()
-        for corner in corners {
-            XCTAssertFalse(try isWhite(at: corner, in: several), "\(corner)")
-        }
+        try assertHandles(at: points, painted: false)
 
         view.selectedObjects = [.rectangle(index: 0)]
         view.isReadOnlyMode = true
-        let readOnly = try render()
-        for corner in corners {
-            XCTAssertFalse(try isWhite(at: corner, in: readOnly), "\(corner)")
+        try assertHandles(at: points, painted: false)
+    }
+
+    func testAnArrowsHandlesArePaintedOnItsEndsOnly() throws {
+        placeArrow()
+        try assertHandles(at: [start, end], painted: true)
+        try assertHandles(at: [bottomLeft, topRight, NSPoint(x: 300, y: 305)], painted: false)
+        view.isReadOnlyMode = true
+        try assertHandles(at: [start, end], painted: false)
+    }
+
+    private func assertHandles(
+        at points: [NSPoint], painted: Bool, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let image = try render()
+        for point in points {
+            XCTAssertEqual(try isWhite(at: point, in: image), painted, "\(point)", file: file, line: line)
         }
     }
 }

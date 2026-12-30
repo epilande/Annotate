@@ -1144,9 +1144,9 @@ class OverlayWindow: NSPanel {
         // Handle selection mode
         if overlayView.currentTool == .select {
             // Handles sit on the bounding box, so they get first refusal on the click: grabbing
-            // one resizes instead of dragging the selection. Shift on a corner keeps the shape's
-            // ratio; on a label's side it still toggles the selection.
-            if let handle = overlayView.handle(at: startPoint), handle.isCorner || !shiftPressed {
+            // one resizes instead of dragging the selection. Shift constrains a shape or line; on
+            // a label's side it still toggles the selection.
+            if let handle = overlayView.handle(at: startPoint), !handle.isLabelSide || !shiftPressed {
                 overlayView.beginResize(handle, at: startPoint)
                 pressGrabbedHandle = true
                 return
@@ -1514,11 +1514,11 @@ class OverlayWindow: NSPanel {
         switch tool {
         case .arrow:
             overlayView.currentArrow?.endPoint = isShiftConstraintActive
-                ? snapToStraightLine(from: anchorPoint, to: currentPoint)
+                ? currentPoint.snappedToStraightLine(from: anchorPoint)
                 : currentPoint
         case .line:
             overlayView.currentLine?.endPoint = isShiftConstraintActive
-                ? snapToStraightLine(from: anchorPoint, to: currentPoint)
+                ? currentPoint.snappedToStraightLine(from: anchorPoint)
                 : currentPoint
         case .rectangle, .filledRectangle, .redact:
             var newStart = anchorPoint
@@ -1940,7 +1940,7 @@ class OverlayWindow: NSPanel {
 
     private func updateResize(to point: NSPoint) {
         overlayView.updateResize(
-            to: point, keepsAspect: isShiftConstraintActive, fromCenter: isCenterModeActive)
+            to: point, isConstrained: isShiftConstraintActive, fromCenter: isCenterModeActive)
     }
 
     private func recenterAnchorForCurrentShape() {
@@ -1984,7 +1984,7 @@ class OverlayWindow: NSPanel {
     ) {
         guard var currentPath = path, !currentPath.points.isEmpty else { return }
         let startPoint = currentPath.points[0].point
-        let snappedPoint = snapToStraightLine(from: startPoint, to: current)
+        let snappedPoint = current.snappedToStraightLine(from: startPoint)
         currentPath.points = [
             TimedPoint(point: startPoint, timestamp: currentPath.points[0].timestamp),
             TimedPoint(point: snappedPoint, timestamp: timestamp)
@@ -2018,29 +2018,6 @@ class OverlayWindow: NSPanel {
         }
     }
 
-    /// Snaps a point to the nearest 45-degree angle from a start point
-    private func snapToStraightLine(from start: NSPoint, to current: NSPoint) -> NSPoint {
-        let dx = current.x - start.x
-        let dy = current.y - start.y
-        let distance = sqrt(dx * dx + dy * dy)
-
-        // Handle edge case: zero distance
-        guard distance > 0 else {
-            return start
-        }
-
-        let angle = atan2(dy, dx)
-
-        // Find nearest 45-degree increment (π/4 radians)
-        let snapAngle = round(angle / (.pi / 4)) * (.pi / 4)
-
-        // Calculate new endpoint maintaining distance but snapped angle
-        return NSPoint(
-            x: start.x + distance * cos(snapAngle),
-            y: start.y + distance * sin(snapAngle)
-        )
-    }
-    
     override func scrollWheel(with event: NSEvent) {
         // Check if Command key is pressed
         let cmdPressed = event.modifierFlags.contains(.command)

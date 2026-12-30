@@ -263,7 +263,7 @@ Hide confidential content before you take a screenshot or share your screen:
 - Use **Solid** for passwords and other secrets. Pixelate and Blur keep the rough shape of the content, which can sometimes be partly recovered
 - A redaction hides whatever was drawn before it; annotations you add afterwards draw on top of it
 - Redactions never fade, even in Fade Mode. Remove them with Delete, the Eraser, Clear All, or undo
-- Click anywhere inside a redaction with the Select tool to move it, or drag a corner handle to resize it. Pixelate and Blur resample at the new spot and size
+- Click anywhere inside a redaction with the Select tool to move it, or drag a corner or edge handle to resize it. Pixelate and Blur resample at the new spot and size
 
 > [!NOTE]
 > Pixelate and Blur read the screen under the rectangle, which macOS gates behind **Screen Recording** permission. Annotate asks for it when you pick one of those styles in Settings → Tools (never from the overlay, where the system dialog would be hidden), and uses a solid fill until it is granted (macOS may ask you to relaunch Annotate). Settings → Capture shows whether it is granted. With a whiteboard or blackboard showing, redactions always draw solid.
@@ -319,8 +319,9 @@ The Select tool allows you to manipulate existing annotations with precision:
 
 - **Resize Shapes**:
 
-  - Select a single rectangle, oval, or redaction, then drag a corner handle on its bounding box. The opposite corner stays put, and dragging past it flips the shape
-  - Hold <kbd>Shift</kbd> to keep the shape's proportions, <kbd>Option</kbd> to resize from the center, or both
+  - Select a single rectangle, oval, or redaction, then drag a corner handle on its bounding box, or an edge handle to change only its width or height. The opposite side stays put, and dragging past it flips the shape. A side too short to fit an edge handle has none
+  - Hold <kbd>Shift</kbd> on a corner to keep the shape's proportions, <kbd>Option</kbd> to resize from the center, or both
+  - Select a single line or arrow, then drag the handle at either end to move that end. Hold <kbd>Shift</kbd> to snap to 45° angles, as when drawing
   - A selected label has left and right handles for its width instead (see [Text Annotations](#text-annotations))
 
 - **Copy/Paste/Cut/Duplicate**:
