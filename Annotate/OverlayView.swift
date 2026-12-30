@@ -1343,7 +1343,12 @@ class OverlayView: NSView, NSTextFieldDelegate {
 
     /// Writes only the two points, so the shape keeps its place in the stack and its fade.
     private func updateShapeResize(_ id: UUID, to result: BoxResize.Result) {
-        switch shape(withID: id) {
+        // Deleted or faded away mid-drag, or a modifier tapped before the pointer moved.
+        guard let object = shape(withID: id),
+            let points = getObjectPosition(object) as? (NSPoint, NSPoint),
+            points != (result.start, result.end)
+        else { return }
+        switch object {
         case .rectangle(let index):
             if rectangles[index].needsSample { beginRedactionDrag() }
             rectangles[index].startPoint = result.start
@@ -1352,8 +1357,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
             circles[index].startPoint = result.start
             circles[index].endPoint = result.end
         default:
-            // Deleted or faded away mid-drag.
-            return
+            break
         }
         resizeHandle = result.handle
         if !shouldShowActiveCursorForThisOverlay() { Self.cursor(for: result.handle).set() }

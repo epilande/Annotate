@@ -293,6 +293,15 @@ final class SelectResizeTests: XCTestCase {
         XCTAssertEqual(view.rectangles[0].sample?.key, RedactionSampleKey(view.rectangles[0]))
     }
 
+    func testTappingAModifierOnAHandleTakesNoPictureOfTheScreen() throws {
+        placeRectangle(style: .pixelate)
+        window.mouseDown(with: try mouse(.leftMouseDown, topRight))
+        try pressModifiers(.shift)
+        XCTAssertEqual(sampler.captureCount, 0)
+        window.mouseUp(with: try mouse(.leftMouseUp, topRight))
+        XCTAssertFalse(canUndo)
+    }
+
     /// Draws and answers the sampler until it has nothing left to ask for.
     private func sampleUntilSettled() throws {
         for _ in 0..<4 {
