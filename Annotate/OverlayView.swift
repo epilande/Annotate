@@ -432,8 +432,10 @@ class OverlayView: NSView, NSTextFieldDelegate {
             cursorOverride.set()
             return
         }
-        // Over a handle, the annotation's size is what is about to change.
-        if let handle = resizeHandle ?? self.handle(at: convert(event.locationInWindow, from: nil)) {
+        // Over a handle, the annotation's size is what is about to change. An active cursor style
+        // stands in for the corner cursors.
+        if let handle = resizeHandle ?? self.handle(at: convert(event.locationInWindow, from: nil)),
+            !handle.isCorner || !shouldShowActiveCursorForThisOverlay() {
             Self.cursor(for: handle).set()
             return
         }
@@ -505,13 +507,16 @@ class OverlayView: NSView, NSTextFieldDelegate {
     private var cornerCursorBox: NSRect?
 
     /// Has AppKit ask for the cursor rects again when the corner handles appear, move or go away.
-    /// Waits for a resize in progress to end, since that drag sets the cursor itself.
-    private func updateCornerCursorRects() {
+    /// Waits for a resize in progress to end, since that drag sets the cursor itself. `force` covers
+    /// one that ends at its old size, with the pointer off the handle.
+    private func updateCornerCursorRects(force: Bool = false) {
         guard resizeHandle == nil else { return }
         let box = cornerHandleBox
-        guard box != cornerCursorBox else { return }
+        guard force || box != cornerCursorBox else { return }
         cornerCursorBox = box
         window?.invalidateCursorRects(for: self)
+        // The tool and read-only mode show and hide the handles without changing the document.
+        redrawAllAnnotations()
     }
 
     override var undoManager: UndoManager? {
