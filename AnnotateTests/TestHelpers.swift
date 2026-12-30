@@ -446,11 +446,16 @@ extension OverlayWindow {
     /// off. A drag is one undo group, as in the app. A click gets no group, since an empty one would
     /// be a step itself and drop the redo stack, so a click that registers a step fails the test:
     /// `UndoManager` raises "must begin a group before registering undo".
-    func sendMouseGesture(from start: NSPoint, by delta: NSPoint = .zero) throws {
+    func sendMouseGesture(
+        from start: NSPoint, by delta: NSPoint = .zero, modifierFlags: NSEvent.ModifierFlags = []
+    ) throws {
         let end = NSPoint(x: start.x + delta.x, y: start.y + delta.y)
-        let down = try XCTUnwrap(TestEvents.createMouseEvent(type: .leftMouseDown, location: start))
-        let dragged = try XCTUnwrap(TestEvents.createMouseEvent(type: .leftMouseDragged, location: end))
-        let released = try XCTUnwrap(TestEvents.createMouseEvent(type: .leftMouseUp, location: end))
+        let down = try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseDown, location: start, modifierFlags: modifierFlags))
+        let dragged = try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseDragged, location: end, modifierFlags: modifierFlags))
+        let released = try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseUp, location: end, modifierFlags: modifierFlags))
         let isDrag = delta != .zero
         if isDrag { undoManager?.beginUndoGrouping() }
         mouseDown(with: down)
