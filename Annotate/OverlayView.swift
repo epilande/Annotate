@@ -485,7 +485,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
         } else if shouldShowActiveCursorForThisOverlay() {
             addCursorRect(bounds, cursor: Self.transparentCursor)
         } else {
-            for spot in cursorSpots {
+            for spot in handleSpots() {
                 addCursorRect(spot.hitRect, cursor: Self.cursor(for: spot.handle))
             }
         }
@@ -515,17 +515,29 @@ class OverlayView: NSView, NSTextFieldDelegate {
         return .frameResize(position: position, directions: .all)
     }
 
-    /// The handles the current cursor rects were made for.
-    private var lastCursorSpots: [HandleSpot] = []
+    /// What the current cursor rects were made for.
+    private var lastCursorTarget = CursorTarget.handles([])
+
+    /// What decides where the handle cursors go. A label stands in for its own handles, since
+    /// measuring one is slow and this is compared on every change.
+    private enum CursorTarget: Equatable {
+        case label(TextAnnotation)
+        case handles([HandleSpot])
+    }
+
+    private var cursorTarget: CursorTarget {
+        if !isReadOnlyMode, let index = selectedTextIndex() { return .label(textAnnotations[index]) }
+        return .handles(handleSpots())
+    }
 
     /// Has AppKit ask for the cursor rects again when the handles appear, move or go away.
     /// Waits for a resize in progress to end, since that drag sets the cursor itself. `force` covers
     /// one that ends at its old size, with the pointer off the handle.
     private func updateHandleCursorRects(force: Bool = false) {
         guard resizeHandle == nil else { return }
-        let spots = cursorSpots
-        guard force || spots != lastCursorSpots else { return }
-        lastCursorSpots = spots
+        let target = cursorTarget
+        guard force || target != lastCursorTarget else { return }
+        lastCursorTarget = target
         window?.invalidateCursorRects(for: self)
         // The tool and read-only mode show and hide the handles without changing the document.
         redrawAllAnnotations()
@@ -581,6 +593,14 @@ class OverlayView: NSView, NSTextFieldDelegate {
     private func clearSelectionForHistoryStep() {
         guard !selectedObjects.isEmpty else { return }
         selectedObjects.removeAll()
+    }
+
+    /// Drops the selection, and a selection rectangle still being drawn.
+    func clearSelection() {
+        selectedObjects.removeAll()
+        isDrawingSelectionRect = false
+        selectionRectStart = nil
+        selectionRectEnd = nil
     }
 
     /// Holds every annotation at its current fade while Capture Area's picker is open. Fade
@@ -1151,48 +1171,26 @@ class OverlayView: NSView, NSTextFieldDelegate {
         )
     }
     
+    /// What the selection box surrounds.
     func getObjectBounds(_ object: SelectedObject) -> NSRect {
         switch object {
+        // Shapes are measured as painted, so a thick stroke stays inside the box around it.
         case .arrow(let index):
             guard index < arrows.count else { return .zero }
-            let arrow = arrows[index]
-            return NSRect(
-                x: min(arrow.startPoint.x, arrow.endPoint.x),
-                y: min(arrow.startPoint.y, arrow.endPoint.y),
-                width: abs(arrow.endPoint.x - arrow.startPoint.x),
-                height: abs(arrow.endPoint.y - arrow.startPoint.y)
-            )
-            
+            return arrows[index].ink.boundingBoxOfPath
+
         case .line(let index):
             guard index < lines.count else { return .zero }
-            let line = lines[index]
-            return NSRect(
-                x: min(line.startPoint.x, line.endPoint.x),
-                y: min(line.startPoint.y, line.endPoint.y),
-                width: abs(line.endPoint.x - line.startPoint.x),
-                height: abs(line.endPoint.y - line.startPoint.y)
-            )
-            
+            return lines[index].paintedBounds
+
         case .rectangle(let index):
             guard index < rectangles.count else { return .zero }
-            let rect = rectangles[index]
-            return NSRect(
-                x: min(rect.startPoint.x, rect.endPoint.x),
-                y: min(rect.startPoint.y, rect.endPoint.y),
-                width: abs(rect.endPoint.x - rect.startPoint.x),
-                height: abs(rect.endPoint.y - rect.startPoint.y)
-            )
-            
+            return rectangles[index].paintedBounds
+
         case .circle(let index):
             guard index < circles.count else { return .zero }
-            let circle = circles[index]
-            return NSRect(
-                x: min(circle.startPoint.x, circle.endPoint.x),
-                y: min(circle.startPoint.y, circle.endPoint.y),
-                width: abs(circle.endPoint.x - circle.startPoint.x),
-                height: abs(circle.endPoint.y - circle.startPoint.y)
-            )
-            
+            return circles[index].paintedBounds
+
         case .path(let index):
             guard index < paths.count else { return .zero }
             let path = paths[index]
@@ -1304,8 +1302,9 @@ class OverlayView: NSView, NSTextFieldDelegate {
     /// single shape, or the ends of a single line or arrow. Anything else has none.
     /// `box` is the selection box when the caller already has it, since measuring a label is slow.
     func handleSpots(on box: NSRect? = nil) -> [HandleSpot] {
+        guard !isReadOnlyMode else { return [] }
         if selectedTextIndex() != nil { return HandleSpot.onLabel(box ?? calculateSelectionBoundingBox()) }
-        guard currentTool == .select, !isReadOnlyMode, let shape = selectedShape() else { return [] }
+        guard currentTool == .select, let shape = selectedShape() else { return [] }
         switch shape.object {
         case .line, .arrow:
             return HandleSpot.onLine(from: shape.start, to: shape.end, padding: Self.selectionPadding)
@@ -1313,9 +1312,6 @@ class OverlayView: NSView, NSTextFieldDelegate {
             return HandleSpot.onShape(box ?? calculateSelectionBoundingBox())
         }
     }
-
-    /// The handles that change the cursor on hover. A label's don't.
-    private var cursorSpots: [HandleSpot] { selectedTextIndex() == nil ? handleSpots() : [] }
 
     /// The handle under `point`, or nil when there is none.
     func handle(at point: NSPoint) -> ResizeHandle? {
@@ -3550,6 +3546,18 @@ class OverlayView: NSView, NSTextFieldDelegate {
             }
         }
         return zip(points(oldPos), points(newPos)).contains { hypot($1.x - $0.x, $1.y - $0.y) > 0.001 }
+    }
+
+    /// Ends a drag of the selection, leaving each moved annotation an undo step.
+    func endSelectionMove() {
+        for object in selectedObjects {
+            if let original = selectionOriginalData[object], let current = getObjectPosition(object) {
+                registerMoveUndo(object: object, from: original, to: current)
+            }
+        }
+        selectionDragOffset = nil
+        selectionOriginalData.removeAll()
+        endRedactionDrag()
     }
 
     /// Registers undoing a move. A plain click passes the same position twice and adds no step, so

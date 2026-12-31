@@ -323,7 +323,9 @@ final class SelectResizeTests: XCTestCase {
         placeOval()
         for object in [SelectedObject.rectangle(index: 0), .circle(index: 0)] {
             view.selectedObjects = [object]
-            func bounds() -> NSRect { view.getObjectBounds(object) }
+            func bounds() -> NSRect {
+                object == .rectangle(index: 0) ? view.rectangles[0].bounds : view.circles[0].bounds
+            }
             let before = bounds()
             try asOneStep {
                 window.mouseDown(with: try mouse(.leftMouseDown, topRight))
@@ -497,6 +499,68 @@ final class SelectResizeTests: XCTestCase {
         XCTAssertNil(view.handle(at: topRight))
         view.isReadOnlyMode = false
         XCTAssertEqual(view.handle(at: topRight), .corner(x: .max, y: .max))
+    }
+
+    func testALabelHasNoHandlesInAReadOnlyOverlay() {
+        view.textAnnotations = [TestFactory.createTextAnnotation(text: "Label", position: start)]
+        view.selectedObjects = [.text(index: 0)]
+        XCTAssertEqual(handles, [.left, .right])
+        view.isReadOnlyMode = true
+        XCTAssertEqual(handles, [])
+    }
+
+    func testHandlesOnAThickShapeSitOutsideItsStroke() throws {
+        placeRectangle()
+        view.rectangles[0].lineWidth = 20
+        // Half the width past the shape, then the usual 5 pt.
+        XCTAssertEqual(
+            view.handleSpots().first { $0.handle == .corner(x: .max, y: .max) }?.center,
+            NSPoint(x: 415, y: 315))
+        try window.sendMouseGesture(from: NSPoint(x: 415, y: 315), by: NSPoint(x: 50, y: 20))
+        XCTAssertEqual(view.rectangles[0].bounds, NSRect(x: 200, y: 200, width: 250, height: 120))
+    }
+
+    // MARK: - Cursors
+
+    /// Records the cursor rects the canvas asks AppKit for.
+    private final class CursorRectView: OverlayView {
+        private(set) var cursorRects: [(rect: NSRect, cursor: NSCursor)] = []
+
+        override func addCursorRect(_ rect: NSRect, cursor object: NSCursor) {
+            cursorRects.append((rect, object))
+        }
+
+        func refresh() {
+            cursorRects = []
+            resetCursorRects()
+        }
+    }
+
+    func testHoveringASelectedLabelsSidesShowsTheWidthCursor() {
+        let canvas = CursorRectView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        canvas.currentTool = .select
+        canvas.textAnnotations = [TestFactory.createTextAnnotation(text: "Label", position: start)]
+        canvas.refresh()
+        XCTAssertTrue(canvas.cursorRects.isEmpty, "Nothing is selected")
+
+        canvas.selectedObjects = [.text(index: 0)]
+        canvas.refresh()
+        XCTAssertEqual(canvas.cursorRects.map(\.rect), canvas.handleSpots().map(\.hitRect))
+        XCTAssertEqual(canvas.cursorRects.map(\.cursor), [.resizeLeftRight, .resizeLeftRight])
+
+        canvas.isReadOnlyMode = true
+        canvas.refresh()
+        XCTAssertTrue(canvas.cursorRects.isEmpty, "Always-On has no handles")
+    }
+
+    func testTheTextToolShowsTheIBeamOverLabels() {
+        let canvas = CursorRectView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        canvas.currentTool = .text
+        canvas.textAnnotations = [TestFactory.createTextAnnotation(text: "Label", position: start)]
+        canvas.selectedObjects = [.text(index: 0)]
+        canvas.refresh()
+        XCTAssertEqual(canvas.cursorRects.map(\.rect), [canvas.bounds])
+        XCTAssertEqual(canvas.cursorRects.map(\.cursor), [.iBeam])
     }
 
     func testACornerPressWithSeveralSelectedMovesThemAll() throws {

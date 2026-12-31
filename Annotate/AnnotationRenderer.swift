@@ -593,7 +593,15 @@ extension Line {
     }
 }
 
+extension Line {
+    /// The box around the stroke.
+    var paintedBounds: NSRect { startPoint == endPoint ? NSRect(origin: startPoint, size: .zero) : ink.boundingBoxOfPath }
+}
+
 extension Rectangle {
+    /// The box around what is painted. A redaction has no outline to add.
+    var paintedBounds: NSRect { isRedaction ? bounds : bounds.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2) }
+
     /// An outline's stroke. A redaction fills its whole rect, and a filled rectangle its rect
     /// and the outer half of its outline.
     var ink: CGPath {
@@ -607,6 +615,9 @@ extension Rectangle {
 }
 
 extension Circle {
+    /// The box around the outline.
+    var paintedBounds: NSRect { bounds.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2) }
+
     /// An outline's stroke, or for a filled circle the ellipse together with that stroke. The
     /// stroke's outer edge is not itself an ellipse: between the axes it reaches a little
     /// past the ellipse grown by half the line width.
