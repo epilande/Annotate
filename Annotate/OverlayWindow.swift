@@ -1709,8 +1709,9 @@ class OverlayWindow: NSPanel {
         // Always-On is click-through, so a picker left open could never finish.
         cancelRegionPicker()
         cancelQuickPicker()
-        restoreMouseCoalescing()
-        cancelFreehandStroke()
+        // Click-through can swallow the mouse-up too, so a shape or stroke still being drawn is
+        // dropped, as when a picker opens. A move or resize of a finished one is kept.
+        discardLiveDrawing()
         overlayView.endResize()
         // Nothing can be selected there, so no selection box or handles stay behind.
         overlayView.endSelectionMove()
