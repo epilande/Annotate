@@ -184,7 +184,7 @@ class CursorHighlightWindow: NSPanel {
         // fire until the next click, so toggling spotlight off cannot wait for a frame.
         updateLayers()
 
-        let isNeeded = manager.isActive || manager.cursorHighlightAvailable
+        let isNeeded = manager.isActive || manager.cursorHighlightAvailable || manager.shouldShowDimming
             || manager.shouldShowActiveCursorOnAnyScreen()
         // AppKit sets the arrow when the pointer leaves one of the app's windows, this
         // click-through one included, and ordering it out from under the pointer counts. While

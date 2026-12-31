@@ -48,18 +48,114 @@ final class CursorHighlightManagerTests: XCTestCase {
 
     // MARK: - Background Dimming Tests
 
-    func testToggleDimmingEnablesSpotlightAndLeavesItEnabledWhenDimmingTurnsOff() {
+    func testDimmingShowsWithoutTheSpotlight() {
+        manager.isExcludedAppActive = false
+        manager.backgroundDimmingEnabled = true
+
+        XCTAssertFalse(manager.cursorHighlightEnabled)
+        XCTAssertTrue(manager.shouldShowDimming)
+        XCTAssertFalse(manager.shouldShowCursorHighlight)
+        XCTAssertTrue(manager.needsAnimationLoop)
+
+        manager.backgroundDimmingEnabled = false
+        XCTAssertFalse(manager.shouldShowDimming)
+        XCTAssertFalse(manager.needsAnimationLoop, "Nothing to animate with both off")
+    }
+
+    func testDimmingTurnedOnByItselfOutlastsTheSpotlight() {
+        for autoDim in [false, true] {
+            manager.spotlightAutoDimEnabled = autoDim
+            manager.backgroundDimmingEnabled = true
+
+            manager.cursorHighlightEnabled = true
+            XCTAssertTrue(manager.backgroundDimmingEnabled)
+            manager.cursorHighlightEnabled = false
+            XCTAssertTrue(manager.backgroundDimmingEnabled)
+
+            manager.cursorHighlightEnabled = true
+            manager.backgroundDimmingEnabled = false
+            XCTAssertFalse(manager.backgroundDimmingEnabled)
+            manager.cursorHighlightEnabled = false
+            XCTAssertFalse(manager.backgroundDimmingEnabled)
+        }
+    }
+
+    /// As it did before dimming could be used by itself.
+    func testDimmingTurnedOnWithTheSpotlightTurnsOffWithIt() {
+        manager.cursorHighlightEnabled = true
+        manager.backgroundDimmingEnabled = true
+        XCTAssertTrue(manager.backgroundDimmingEnabled)
+
+        manager.cursorHighlightEnabled = false
+        XCTAssertFalse(manager.backgroundDimmingEnabled)
+
+        manager.cursorHighlightEnabled = true
+        XCTAssertFalse(manager.backgroundDimmingEnabled, "Dim Automatically is off")
+    }
+
+    /// Every combination 1.10.0 could store shows what it showed there: dimming only with the
+    /// spotlight, at the saved amount.
+    func testSettingsStoredBeforeStandaloneDimmingLookTheSame() {
+        for spotlight in [false, true] {
+            for dimming in [false, true] {
+                for autoDim in [false, true] {
+                    testDefaults.settings[.cursorHighlightEnabled] = spotlight
+                    testDefaults.settings[.spotlightDimmingEnabled] = dimming
+                    testDefaults.settings[.spotlightAutoDim] = autoDim
+                    testDefaults.settings[.spotlightDimmingOpacity] = 0.7
+                    let upgraded = CursorHighlightManager(userDefaults: testDefaults)
+                    upgraded.isExcludedAppActive = false
+
+                    let state = "spotlight \(spotlight), dimming \(dimming), auto \(autoDim)"
+                    XCTAssertEqual(upgraded.shouldShowCursorHighlight, spotlight, state)
+                    XCTAssertEqual(upgraded.shouldShowDimming, spotlight && dimming, state)
+                    XCTAssertEqual(upgraded.spotlightDimmingOpacity, 0.7, state)
+
+                    upgraded.cursorHighlightEnabled = false
+                    XCTAssertFalse(upgraded.shouldShowDimming, state)
+                    upgraded.cursorHighlightEnabled = true
+                    XCTAssertEqual(upgraded.shouldShowDimming, autoDim, state)
+                }
+            }
+        }
+    }
+
+    func testDimmingByItselfFollowsTheOverlayGateAndExcludedApps() {
+        manager.isExcludedAppActive = false
+        manager.backgroundDimmingEnabled = true
+
+        manager.spotlightRequiresOverlay = true
+        XCTAssertFalse(manager.shouldShowDimming, "No overlay is open")
+        manager.spotlightRequiresOverlay = false
+        XCTAssertTrue(manager.shouldShowDimming)
+
+        manager.isExcludedAppActive = true
+        XCTAssertFalse(manager.shouldShowDimming)
+    }
+
+    func testDimmingShortcutLeavesTheSpotlightOffByDefault() {
+        manager.toggleBackgroundDimmingFromShortcut()
+        XCTAssertTrue(manager.backgroundDimmingEnabled)
+        XCTAssertFalse(manager.cursorHighlightEnabled)
+
+        manager.toggleBackgroundDimmingFromShortcut()
+        XCTAssertFalse(manager.backgroundDimmingEnabled)
+        XCTAssertFalse(manager.cursorHighlightEnabled)
+    }
+
+    func testDimmingShortcutThatShowsSpotlightLeavesItEnabledWhenDimmingTurnsOff() {
+        manager.dimmingShortcutShowsSpotlight = true
         for autoDim in [false, true] {
             manager.cursorHighlightEnabled = false
             manager.spotlightDimmingEnabled = false
             manager.spotlightAutoDimEnabled = autoDim
 
-            manager.toggleSpotlightDimming()
+            manager.toggleBackgroundDimmingFromShortcut()
 
             XCTAssertTrue(manager.cursorHighlightEnabled)
             XCTAssertTrue(manager.shouldShowDimming)
 
-            manager.toggleSpotlightDimming()
+            manager.toggleBackgroundDimmingFromShortcut()
 
             XCTAssertTrue(manager.cursorHighlightEnabled)
             XCTAssertFalse(manager.shouldShowDimming)
@@ -67,11 +163,12 @@ final class CursorHighlightManagerTests: XCTestCase {
         }
     }
 
-    func testToggleDimmingEnablesDimmingWhenDisabledSpotlightHasStoredDimmingOn() {
+    func testDimmingShortcutThatShowsSpotlightDimsWhenDisabledSpotlightHasStoredDimmingOn() {
+        manager.dimmingShortcutShowsSpotlight = true
         manager.spotlightDimmingEnabled = true
         manager.cursorHighlightEnabled = false
 
-        manager.toggleSpotlightDimming()
+        manager.toggleBackgroundDimmingFromShortcut()
 
         XCTAssertTrue(manager.cursorHighlightEnabled)
         XCTAssertTrue(manager.shouldShowDimming)
@@ -80,9 +177,9 @@ final class CursorHighlightManagerTests: XCTestCase {
     func testToggleDimmingDoesNotChangeClickEffects() {
         for clickEffects in [false, true] {
             manager.clickEffectsEnabled = clickEffects
-            manager.toggleSpotlightDimming()
+            manager.toggleBackgroundDimmingFromShortcut()
             XCTAssertEqual(manager.clickEffectsEnabled, clickEffects)
-            manager.toggleSpotlightDimming()
+            manager.toggleBackgroundDimmingFromShortcut()
             XCTAssertEqual(manager.clickEffectsEnabled, clickEffects)
         }
     }
@@ -105,7 +202,7 @@ final class CursorHighlightManagerTests: XCTestCase {
         XCTAssertEqual(testDefaults.settings[.spotlightDimmingOpacity], 0.7)
     }
 
-    /// Dimming never shows without the spotlight enabled.
+    /// The dimming that comes with the spotlight never shows without it.
     func testShouldShowDimmingRequiresCursorHighlightEnabled() {
         manager.spotlightDimmingEnabled = true
         manager.cursorHighlightEnabled = false

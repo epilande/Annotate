@@ -80,8 +80,15 @@ extension SettingKey<Bool> {
     static var clickRippleEnabled: Self { .bool("ClickRippleEnabled") }
     static var cursorHighlightEnabled: Self { .bool("CursorHighlightEnabled") }
     static var spotlightRequiresOverlay: Self { .bool("SpotlightRequiresOverlay") }
+    /// Dimming that comes with the spotlight. Ignored while the spotlight is off, where versions up
+    /// to 1.10.0 could leave it on.
     static var spotlightDimmingEnabled: Self { .bool("SpotlightDimmingEnabled") }
     static var spotlightAutoDim: Self { .bool("SpotlightAutoDim") }
+    /// Dimming turned on by itself, which shows with or without the spotlight.
+    static var backgroundDimmingEnabled: Self { .bool("BackgroundDimmingEnabled") }
+    /// Whether the Toggle Background Dimming shortcut also turns the spotlight on, as it always
+    /// did up to 1.10.0. `ShortcutManager` stores it once, on for users who had the shortcut.
+    static var dimmingShortcutShowsSpotlight: Self { .bool("DimmingShortcutShowsSpotlight") }
 }
 
 extension SettingKey<Double> {

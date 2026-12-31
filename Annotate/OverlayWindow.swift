@@ -2195,11 +2195,12 @@ class OverlayWindow: NSPanel {
     private func toggleBackgroundDimming(with chord: KeyChord) {
         guard !chord.isRepeat else { return }
         let manager = CursorHighlightManager.shared
-        manager.toggleSpotlightDimming()
-        showToggleFeedback(
-            manager.spotlightDimmingEnabled ? "Dimming On" : "Dimming Off",
-            icon: manager.spotlightDimmingEnabled ? "🌘" : "☀️"
-        )
+        manager.toggleBackgroundDimmingFromShortcut()
+        showDimmingFeedback(manager.backgroundDimmingEnabled)
+    }
+
+    func showDimmingFeedback(_ enabled: Bool) {
+        showToggleFeedback(enabled ? "Dimming On" : "Dimming Off", icon: enabled ? "🌘" : "☀️")
     }
 
     func showToggleFeedback(_ text: String, icon: String) {

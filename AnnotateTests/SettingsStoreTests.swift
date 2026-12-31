@@ -43,6 +43,8 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertFalse(settings[.spotlightRequiresOverlay])
         XCTAssertFalse(settings[.spotlightDimmingEnabled])
         XCTAssertFalse(settings[.spotlightAutoDim])
+        XCTAssertFalse(settings[.backgroundDimmingEnabled])
+        XCTAssertFalse(settings[.dimmingShortcutShowsSpotlight])
 
         XCTAssertEqual(settings[.boardOpacity], 0.9)
         XCTAssertEqual(settings[.fadeDelay], 0.625)
@@ -322,6 +324,8 @@ final class SettingsStoreTests: XCTestCase {
         defaults.set(true, forKey: "SpotlightRequiresOverlay")
         defaults.set(true, forKey: "SpotlightDimmingEnabled")
         defaults.set(true, forKey: "SpotlightAutoDim")
+        defaults.set(true, forKey: "BackgroundDimmingEnabled")
+        defaults.set(true, forKey: "DimmingShortcutShowsSpotlight")
 
         defaults.set(0.4, forKey: "BoardOpacity")
         defaults.set(7.5, forKey: "LineWidth")
@@ -369,6 +373,8 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(settings[.spotlightRequiresOverlay])
         XCTAssertTrue(settings[.spotlightDimmingEnabled])
         XCTAssertTrue(settings[.spotlightAutoDim])
+        XCTAssertTrue(settings[.backgroundDimmingEnabled])
+        XCTAssertTrue(settings[.dimmingShortcutShowsSpotlight])
 
         XCTAssertEqual(settings[.boardOpacity], 0.4)
         XCTAssertEqual(settings[.lineWidth], 7.5)

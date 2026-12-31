@@ -32,7 +32,7 @@ Sometimes you need to emphasize a part of your screen or share ideas visually, a
 - 🌈 **Quick Color Picker:** Press <kbd>C</kbd> to open a glass swatch picker right on the overlay. Your choice persists across sessions, and you can change any of its ten colors in Settings.
 - ↕️ **Quick Size Picker:** Press <kbd>W</kbd> for an in-overlay size ladder that adapts to the active tool, or step it with <kbd>[</kbd> and <kbd>]</kbd>.
 - ⬛ **Board**: Toggle whiteboard or blackboard based on system appearance.
-- 👆 **Cursor Highlight**: Visual spotlight that follows your cursor for better visibility during presentations.
+- 👆 **Cursor Highlight**: Visual spotlight that follows your cursor for better visibility during presentations, with background dimming you can also use on its own.
 - 🎯 **Active Cursor Indicator**: Custom cursor styles to visually indicate when Annotate is active.
 - 🧰 **Floating Toolbar:** Live overlay bar for tools, color, width, and quick actions, toggled with Option + Command + T. Drag it anywhere on screen; its position is remembered per display.
 - 🔊 **Sounds:** Optional feedback cues for overlay on, overlay off, and clear all, with five themes to choose from.
@@ -110,7 +110,7 @@ brew install --cask annotate
 4. Press <kbd>Esc</kbd> to exit the overlay.
 
 > [!TIP]
-> The menu bar icon's menu opens and closes the overlay (**Show Overlay** / **Hide Overlay**), opens the color and size pickers on the active overlay, picks a tool from the **Tool** submenu, toggles the board, **Cursor Highlight**, **Fade Mode**, **Always-On Mode**, and the toolbar, and runs actions like undo, redo, and capture.
+> The menu bar icon's menu opens and closes the overlay (**Show Overlay** / **Hide Overlay**), opens the color and size pickers on the active overlay, picks a tool from the **Tool** submenu, toggles the board, **Cursor Highlight**, **Background Dimming**, **Fade Mode**, **Always-On Mode**, and the toolbar, and runs actions like undo, redo, and capture.
 > The icon shows whether the overlay is up and the current color. The menu shows the current tool, with checkmarks on the modes that are on.
 
 <img width="250" alt="image" src="https://github.com/user-attachments/assets/40a94d67-29f1-49a6-9a3a-453d7f3d89e1" />
@@ -483,14 +483,16 @@ Settings are organized into a sidebar with six panes: **General**, **Tools**, **
 - **Cursor Size**: Adjust the size of circle or crosshair cursor indicators (8-24px).
 - **Enable Cursor Spotlight**: Show a visual spotlight following your cursor.
 - **Spotlight Size**: Adjust the size of the cursor spotlight (30-100).
-- **Dim Background**: Darken the screen except a clear area around the cursor. Off each time the spotlight is enabled unless Dim Automatically is on.
+- **Dim Background**: Darken the screen except a clear area around the cursor, with or without the spotlight. Dimming you turn on while the spotlight is off stays on until you turn it off. Dimming you turn on while the spotlight is on turns off with it.
 - **Dimming Amount**: Adjust how dark the background gets (20-90%).
+- **Clear Area Size**: Adjust the size of the clear area while dimming without the spotlight. It is the same setting as Spotlight Size, which sizes both.
 - **Dim Automatically**: Turn on background dimming whenever the spotlight is enabled.
-- **Only Show While Annotating**: Show the spotlight only while the overlay is active.
+- **Dimming Shortcut Shows Spotlight**: Make the Toggle Background Dimming shortcut also enable the spotlight. Shown once that shortcut has a key. Off by default, and on after upgrading from 1.10.0 or earlier with the shortcut already assigned, since it worked that way.
 - **Enable Click Effect**: Show a ripple on click and a highlight while holding.
 - **Click Effect Size**: Adjust the size of the click ripple and hold highlight (30-100).
 - **Effect Color**: Choose the color used for the spotlight and click effects from the default color palette. Editing the palette doesn't change these.
-- **Hide Cursor Effects In**: Suppress spotlight and click effects while one of these apps is focused (e.g. UTM, games, or remote desktop clients).
+- **Only Show While Annotating**: Show the spotlight, dimming, and click effects only while the overlay is active.
+- **Hide Cursor Effects In**: Suppress spotlight, dimming, and click effects while one of these apps is focused (e.g. UTM, games, or remote desktop clients).
 
 Cursor effects hide while the macOS screenshot selection (<kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>4</kbd> or <kbd>5</kbd>) is on screen, so they stay out of the capture. They still show in screen recordings.
 
@@ -520,7 +522,7 @@ Each row can clear its shortcut (Not Set) or restore that row's default; **Reset
 
 **Colors** has a keycap under each palette color, all unassigned by default. Click a keycap to record a key for that color. Recording a key another color already has swaps the two colors' keys; a key used by any other action is rejected. **Use number keys for colors** clears the colors' number keys and binds <kbd>1</kbd> to <kbd>9</kbd> and <kbd>0</kbd> in palette order, with <kbd>0</kbd> for color 10. It skips any digit already assigned to another action and says which. Right-click a color to clear its shortcut or restore its default.
 
-**Toggle Background Dimming** is unassigned by default. Assign a key to use it while annotating. Turning dimming on also enables the spotlight if needed; turning it off leaves the spotlight enabled. This shortcut does not change click effects or the Dim Automatically preference.
+**Toggle Background Dimming** is unassigned by default. Assign a key to use it while annotating. It dims without the spotlight, unless **Dimming Shortcut Shows Spotlight** is on in Cursor settings; turning dimming off never turns the spotlight off. This shortcut does not change click effects or the Dim Automatically preference.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/0dcdd2c2-a26d-4fd4-9860-8f7340554ada">

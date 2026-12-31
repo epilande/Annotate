@@ -196,6 +196,31 @@ final class ShortcutManagerTests: XCTestCase, Sendable {
         XCTAssertEqual(ShortcutKey.toggleBackgroundDimming.defaultKey, "")
     }
 
+    /// The dimming shortcut turned the spotlight on up to 1.10.0. Users who had it keep that, and
+    /// everyone else gets a shortcut that only dims.
+    func testDimmingShortcutKeepsShowingSpotlightOnlyForUsersWhoHadIt() {
+        let stored: [(binding: ShortcutBinding?, expected: Bool)] = [
+            (nil, false), (.unassigned, false), (ShortcutBinding("j"), true),
+            (ShortcutBinding("j", modifiers: .command), true),
+        ]
+        for (binding, expected) in stored {
+            let defaults = TestUserDefaults.create()
+            defer { TestUserDefaults.removeSuite() }
+            if let binding { defaults.settings[.shortcut(.toggleBackgroundDimming)] = binding }
+
+            let manager = ShortcutManager(userDefaults: defaults)
+            XCTAssertEqual(defaults.settings[.dimmingShortcutShowsSpotlight], expected, "\(String(describing: binding))")
+
+            // Runs once: neither a key assigned later nor a choice made in Settings is migrated.
+            manager.setShortcut("j", for: .toggleBackgroundDimming)
+            _ = ShortcutManager(userDefaults: defaults)
+            XCTAssertEqual(defaults.settings[.dimmingShortcutShowsSpotlight], expected)
+            defaults.settings[.dimmingShortcutShowsSpotlight] = false
+            _ = ShortcutManager(userDefaults: defaults)
+            XCTAssertFalse(defaults.settings[.dimmingShortcutShowsSpotlight])
+        }
+    }
+
     func testDimmingShortcutIsUnassignedUntilConfiguredAndCanBeCleared() {
         let defaults = TestUserDefaults.create()
         defer { TestUserDefaults.removeSuite() }

@@ -68,7 +68,7 @@ final class AppDelegateTests: XCTestCase, Sendable {
                 "---",
                 "Color…", "Line Width…", "Tool: Pen",
                 "---",
-                "Show \(board)", "Cursor Highlight", "Fade Mode", "Always-On Mode", "Hide Toolbar",
+                "Show \(board)", "Cursor Highlight", "Background Dimming", "Fade Mode", "Always-On Mode", "Hide Toolbar",
                 "---",
                 "Undo", "Redo", "Clear All",
                 "---",
@@ -355,6 +355,27 @@ final class AppDelegateTests: XCTestCase, Sendable {
 
         // Settings changes it without the menu; the row catches up as the menu opens.
         manager.clickEffectsEnabled = false
+        try openStatusMenu()
+        XCTAssertEqual(item.state, .off)
+    }
+
+    func testBackgroundDimmingRowDimsWithoutTheSpotlight() throws {
+        let original = CursorHighlightManager.shared
+        let manager = CursorHighlightManager(userDefaults: testDefaults)
+        CursorHighlightManager.shared = manager
+        defer { CursorHighlightManager.shared = original }
+        // The row only dims, whatever the shortcut does.
+        manager.dimmingShortcutShowsSpotlight = true
+        try openStatusMenu()
+        let item = try statusItem(.backgroundDimming)
+        XCTAssertEqual(item.state, .off)
+
+        try click(item)
+        XCTAssertTrue(manager.backgroundDimmingEnabled)
+        XCTAssertFalse(manager.cursorHighlightEnabled)
+        XCTAssertEqual(item.state, .on)
+
+        manager.backgroundDimmingEnabled = false
         try openStatusMenu()
         XCTAssertEqual(item.state, .off)
     }

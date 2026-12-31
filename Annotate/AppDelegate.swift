@@ -12,6 +12,7 @@ extension NSUserInterfaceItemIdentifier {
     static func tool(_ tool: ToolType) -> Self { Self("statusMenu.tool.\(tool.rawValue)") }
     static let board = Self("statusMenu.board")
     static let cursorHighlight = Self("statusMenu.cursorHighlight")
+    static let backgroundDimming = Self("statusMenu.backgroundDimming")
     static let fadeMode = Self("statusMenu.fadeMode")
     static let alwaysOnMode = Self("statusMenu.alwaysOnMode")
     static let toolbar = Self("statusMenu.toolbar")
@@ -315,6 +316,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
             menu.addItem(makeStatusMenuItem("Show Whiteboard", #selector(toggleBoardVisibility(_:)), .board))
             menu.addItem(makeStatusMenuItem("Cursor Highlight", #selector(toggleClickEffects(_:)), .cursorHighlight))
+            // No key equivalent on purpose: the shortcut can also turn the spotlight on, and it only
+            // works on the overlay.
+            menu.addItem(
+                makeStatusMenuItem("Background Dimming", #selector(toggleBackgroundDimming(_:)), .backgroundDimming))
             menu.addItem(makeStatusMenuItem("Fade Mode", #selector(toggleFadeMode(_:)), .fadeMode))
             menu.addItem(makeStatusMenuItem("Always-On Mode", #selector(toggleAlwaysOnMode), .alwaysOnMode))
             menu.addItem(makeStatusMenuItem("Show Toolbar", #selector(toggleToolbar), .toolbar))
@@ -854,6 +859,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             icon: newState ? "👆" : "🚫")
     }
 
+    @objc func toggleBackgroundDimming(_ sender: Any?) {
+        let manager = CursorHighlightManager.shared
+        manager.backgroundDimmingEnabled.toggle()
+        updateBackgroundDimmingMenuItem()
+        for window in overlayWindows.values where window.isVisible {
+            window.showDimmingFeedback(manager.backgroundDimmingEnabled)
+        }
+    }
+
     /// Shows the on-screen HUD on every open overlay. With none open there is nowhere to draw it.
     func showToggleFeedback(_ text: String, icon: String) {
         for window in overlayWindows.values where window.isVisible {
@@ -863,6 +877,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
     func updateClickEffectsMenuItems() {
         statusMenuItem(.cursorHighlight)?.state = CursorHighlightManager.shared.clickEffectsEnabled ? .on : .off
+    }
+
+    func updateBackgroundDimmingMenuItem() {
+        statusMenuItem(.backgroundDimming)?.state =
+            CursorHighlightManager.shared.backgroundDimmingEnabled ? .on : .off
     }
 
     func updateAlwaysOnMenuItems() {
@@ -895,6 +914,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             to: overlaysByMenuPreference.first?.overlayView.currentTool ?? settings[.lastUsedTool])
         updateBoardMenuItems()
         updateClickEffectsMenuItems()
+        updateBackgroundDimmingMenuItem()
         updateFadeModeMenuItems()
         updateAlwaysOnMenuItems()
         updateToolbarMenuItem()
@@ -1000,7 +1020,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     /// Gives the status menu's items, and the Tool submenu's, the key equivalents bound in
-    /// Settings. Recent Captures has none (see `RecentCapturesMenu`).
+    /// Settings. Recent Captures has none (see `RecentCapturesMenu`), and neither does Background
+    /// Dimming (see `setupStatusBarItem()`).
     func refreshMenuKeyEquivalents() {
         guard let menu = statusItem?.menu else { return }
         let toolItems = statusMenuItem(.currentTool)?.submenu?.items ?? []
