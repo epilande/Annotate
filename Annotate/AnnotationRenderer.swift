@@ -641,6 +641,15 @@ extension DrawingPath {
         line.addLines(between: points.map(\.point))
         return line.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 10)
     }
+
+    /// The box around the stroke as `tool` draws it, or `.null` for a path with no points. Round
+    /// caps and joins reach half the width past the points on every side.
+    func paintedBounds(tool: ToolType) -> NSRect {
+        let bounds = cachedBounds.isNull ? DrawingPath.bounds(of: points) : cachedBounds
+        guard !bounds.isNull else { return .null }
+        let reach = lineWidth * tool.strokeWidthMultiplier / 2
+        return bounds.insetBy(dx: -reach, dy: -reach)
+    }
 }
 
 extension CounterAnnotation {
@@ -687,9 +696,7 @@ extension CounterAnnotation {
 extension DrawingPath {
     /// Bounds of the stroke as `tool` draws it, or `.null` for a path with no points.
     func redrawBounds(tool: ToolType) -> NSRect {
-        let padding = lineWidth * tool.strokeWidthMultiplier / 2 + 6
-        let bounds = cachedBounds.isNull ? DrawingPath.bounds(of: points) : cachedBounds
-        guard !bounds.isNull else { return .null }
-        return bounds.insetBy(dx: -padding, dy: -padding)
+        let bounds = paintedBounds(tool: tool)
+        return bounds.isNull ? .null : bounds.insetBy(dx: -6, dy: -6)
     }
 }

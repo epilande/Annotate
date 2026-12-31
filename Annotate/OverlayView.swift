@@ -1192,43 +1192,13 @@ class OverlayView: NSView, NSTextFieldDelegate {
             return circles[index].paintedBounds
 
         case .path(let index):
-            guard index < paths.count else { return .zero }
-            let path = paths[index]
-            guard !path.points.isEmpty else { return .zero }
-            
-            var minX = path.points[0].point.x
-            var minY = path.points[0].point.y
-            var maxX = path.points[0].point.x
-            var maxY = path.points[0].point.y
-            
-            for point in path.points {
-                minX = min(minX, point.point.x)
-                minY = min(minY, point.point.y)
-                maxX = max(maxX, point.point.x)
-                maxY = max(maxY, point.point.y)
-            }
-            
-            return NSRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-            
+            guard index < paths.count, !paths[index].points.isEmpty else { return .zero }
+            return paths[index].paintedBounds(tool: .pen)
+
         case .highlight(let index):
-            guard index < highlightPaths.count else { return .zero }
-            let path = highlightPaths[index]
-            guard !path.points.isEmpty else { return .zero }
-            
-            var minX = path.points[0].point.x
-            var minY = path.points[0].point.y
-            var maxX = path.points[0].point.x
-            var maxY = path.points[0].point.y
-            
-            for point in path.points {
-                minX = min(minX, point.point.x)
-                minY = min(minY, point.point.y)
-                maxX = max(maxX, point.point.x)
-                maxY = max(maxY, point.point.y)
-            }
-            
-            return NSRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-            
+            guard index < highlightPaths.count, !highlightPaths[index].points.isEmpty else { return .zero }
+            return highlightPaths[index].paintedBounds(tool: .highlighter)
+
         case .text(let index):
             guard index < textAnnotations.count else { return .zero }
             return getTextRect(for: textAnnotations[index])
@@ -2985,61 +2955,38 @@ class OverlayView: NSView, NSTextFieldDelegate {
         return foundObjects
     }
     
-    /// Check if an object intersects with a rectangle
+    /// Check if an object intersects with a rectangle. Shapes and strokes count as painted, so the
+    /// outer half of a thick stroke is enough.
     private func objectIntersectsRect(_ object: SelectedObject, rect: NSRect) -> Bool {
         switch object {
         case .arrow(let index):
             guard index < arrows.count else { return false }
             let arrow = arrows[index]
             return lineSegmentIntersectsRect(start: arrow.startPoint, end: arrow.endPoint, rect: rect)
-            
+                || inkIntersectsRect(arrow.ink, rect: rect)
+
         case .line(let index):
             guard index < lines.count else { return false }
             let line = lines[index]
             return lineSegmentIntersectsRect(start: line.startPoint, end: line.endPoint, rect: rect)
-            
+                || inkIntersectsRect(line.ink, rect: rect)
+
         case .rectangle(let index):
             guard index < rectangles.count else { return false }
-            let r = rectangles[index]
-            let objRect = NSRect(
-                x: min(r.startPoint.x, r.endPoint.x),
-                y: min(r.startPoint.y, r.endPoint.y),
-                width: abs(r.endPoint.x - r.startPoint.x),
-                height: abs(r.endPoint.y - r.startPoint.y)
-            )
-            return rect.intersects(objRect)
-            
+            return rect.intersects(rectangles[index].paintedBounds)
+
         case .circle(let index):
             guard index < circles.count else { return false }
-            let c = circles[index]
-            let circleRect = NSRect(
-                x: min(c.startPoint.x, c.endPoint.x),
-                y: min(c.startPoint.y, c.endPoint.y),
-                width: abs(c.endPoint.x - c.startPoint.x),
-                height: abs(c.endPoint.y - c.startPoint.y)
-            )
-            return rect.intersects(circleRect)
-            
+            return rect.intersects(circles[index].paintedBounds)
+
         case .path(let index):
             guard index < paths.count else { return false }
-            let path = paths[index]
-            for point in path.points {
-                if rect.contains(point.point) {
-                    return true
-                }
-            }
-            return false
-            
+            return strokeIntersectsRect(paths[index], tool: .pen, rect: rect)
+
         case .highlight(let index):
             guard index < highlightPaths.count else { return false }
-            let path = highlightPaths[index]
-            for point in path.points {
-                if rect.contains(point.point) {
-                    return true
-                }
-            }
-            return false
-            
+            return strokeIntersectsRect(highlightPaths[index], tool: .highlighter, rect: rect)
+
         case .text(let index):
             guard index < textAnnotations.count else { return false }
             let textRect = getTextRect(for: textAnnotations[index])
@@ -3051,6 +2998,37 @@ class OverlayView: NSView, NSTextFieldDelegate {
 
         case .none:
             return false
+        }
+    }
+
+    private func inkIntersectsRect(_ ink: CGPath, rect: NSRect) -> Bool {
+        // A perfectly straight drag has no area, which Core Graphics never counts as intersecting.
+        let area = NSRect(x: rect.minX, y: rect.minY, width: max(rect.width, 0.01), height: max(rect.height, 0.01))
+        return ink.intersects(CGPath(rect: area, transform: nil))
+    }
+
+    /// Whether any of a freehand stroke's paint is in `rect`: some part of its center line is within
+    /// half the width. Measured by hand because intersecting a long stroke's outline is slow.
+    private func strokeIntersectsRect(_ path: DrawingPath, tool: ToolType, rect: NSRect) -> Bool {
+        guard let first = path.points.first, rect.intersects(path.paintedBounds(tool: tool)) else { return false }
+        let reach = path.lineWidth * tool.strokeWidthMultiplier / 2
+        let corners = [
+            NSPoint(x: rect.minX, y: rect.minY), NSPoint(x: rect.maxX, y: rect.minY),
+            NSPoint(x: rect.maxX, y: rect.maxY), NSPoint(x: rect.minX, y: rect.maxY),
+        ]
+        func isInReach(_ point: NSPoint) -> Bool {
+            let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
+            let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
+            return hypot(dx, dy) <= reach
+        }
+
+        if isInReach(first.point) { return true }
+        return zip(path.points, path.points.dropFirst()).contains { start, end in
+            isInReach(end.point)
+                || lineSegmentIntersectsRect(start: start.point, end: end.point, rect: rect)
+                || corners.contains {
+                    distanceFromPointToLineSegment(point: $0, lineStart: start.point, lineEnd: end.point) <= reach
+                }
         }
     }
 
