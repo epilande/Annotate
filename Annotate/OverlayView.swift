@@ -485,7 +485,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
         } else if shouldShowActiveCursorForThisOverlay() {
             addCursorRect(bounds, cursor: Self.transparentCursor)
         } else {
-            for spot in cursorSpots {
+            for spot in handleSpots() {
                 addCursorRect(spot.hitRect, cursor: Self.cursor(for: spot.handle))
             }
         }
@@ -515,17 +515,29 @@ class OverlayView: NSView, NSTextFieldDelegate {
         return .frameResize(position: position, directions: .all)
     }
 
-    /// The handles the current cursor rects were made for.
-    private var lastCursorSpots: [HandleSpot] = []
+    /// What the current cursor rects were made for.
+    private var lastCursorTarget = CursorTarget.handles([])
+
+    /// What decides where the handle cursors go. A label stands in for its own handles, since
+    /// measuring one is slow and this is compared on every change.
+    private enum CursorTarget: Equatable {
+        case label(TextAnnotation)
+        case handles([HandleSpot])
+    }
+
+    private var cursorTarget: CursorTarget {
+        if !isReadOnlyMode, let index = selectedTextIndex() { return .label(textAnnotations[index]) }
+        return .handles(handleSpots())
+    }
 
     /// Has AppKit ask for the cursor rects again when the handles appear, move or go away.
     /// Waits for a resize in progress to end, since that drag sets the cursor itself. `force` covers
     /// one that ends at its old size, with the pointer off the handle.
     private func updateHandleCursorRects(force: Bool = false) {
         guard resizeHandle == nil else { return }
-        let spots = cursorSpots
-        guard force || spots != lastCursorSpots else { return }
-        lastCursorSpots = spots
+        let target = cursorTarget
+        guard force || target != lastCursorTarget else { return }
+        lastCursorTarget = target
         window?.invalidateCursorRects(for: self)
         // The tool and read-only mode show and hide the handles without changing the document.
         redrawAllAnnotations()
@@ -1300,9 +1312,6 @@ class OverlayView: NSView, NSTextFieldDelegate {
             return HandleSpot.onShape(box ?? calculateSelectionBoundingBox())
         }
     }
-
-    /// The handles that change the cursor on hover. A label's don't.
-    private var cursorSpots: [HandleSpot] { selectedTextIndex() == nil ? handleSpots() : [] }
 
     /// The handle under `point`, or nil when there is none.
     func handle(at point: NSPoint) -> ResizeHandle? {
