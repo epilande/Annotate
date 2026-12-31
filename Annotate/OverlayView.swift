@@ -1163,44 +1163,22 @@ class OverlayView: NSView, NSTextFieldDelegate {
         switch object {
         case .arrow(let index):
             guard index < arrows.count else { return .zero }
-            let arrow = arrows[index]
-            return NSRect(
-                x: min(arrow.startPoint.x, arrow.endPoint.x),
-                y: min(arrow.startPoint.y, arrow.endPoint.y),
-                width: abs(arrow.endPoint.x - arrow.startPoint.x),
-                height: abs(arrow.endPoint.y - arrow.startPoint.y)
-            )
-            
+            return arrows[index].ink.boundingBoxOfPath
+
+    /// What the selection box surrounds.
         case .line(let index):
             guard index < lines.count else { return .zero }
-            let line = lines[index]
-            return NSRect(
-                x: min(line.startPoint.x, line.endPoint.x),
-                y: min(line.startPoint.y, line.endPoint.y),
-                width: abs(line.endPoint.x - line.startPoint.x),
-                height: abs(line.endPoint.y - line.startPoint.y)
-            )
-            
+        // Shapes are measured as painted, so a thick stroke stays inside the box around it.
+            return lines[index].paintedBounds
+
         case .rectangle(let index):
             guard index < rectangles.count else { return .zero }
-            let rect = rectangles[index]
-            return NSRect(
-                x: min(rect.startPoint.x, rect.endPoint.x),
-                y: min(rect.startPoint.y, rect.endPoint.y),
-                width: abs(rect.endPoint.x - rect.startPoint.x),
-                height: abs(rect.endPoint.y - rect.startPoint.y)
-            )
-            
+            return rectangles[index].paintedBounds
+
         case .circle(let index):
             guard index < circles.count else { return .zero }
-            let circle = circles[index]
-            return NSRect(
-                x: min(circle.startPoint.x, circle.endPoint.x),
-                y: min(circle.startPoint.y, circle.endPoint.y),
-                width: abs(circle.endPoint.x - circle.startPoint.x),
-                height: abs(circle.endPoint.y - circle.startPoint.y)
-            )
-            
+            return circles[index].paintedBounds
+
         case .path(let index):
             guard index < paths.count else { return .zero }
             let path = paths[index]

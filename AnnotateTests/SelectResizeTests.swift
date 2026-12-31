@@ -323,7 +323,9 @@ final class SelectResizeTests: XCTestCase {
         placeOval()
         for object in [SelectedObject.rectangle(index: 0), .circle(index: 0)] {
             view.selectedObjects = [object]
-            func bounds() -> NSRect { view.getObjectBounds(object) }
+            func bounds() -> NSRect {
+                object == .rectangle(index: 0) ? view.rectangles[0].bounds : view.circles[0].bounds
+            }
             let before = bounds()
             try asOneStep {
                 window.mouseDown(with: try mouse(.leftMouseDown, topRight))
@@ -505,6 +507,17 @@ final class SelectResizeTests: XCTestCase {
         XCTAssertEqual(handles, [.left, .right])
         view.isReadOnlyMode = true
         XCTAssertEqual(handles, [])
+    }
+
+    func testHandlesOnAThickShapeSitOutsideItsStroke() throws {
+        placeRectangle()
+        view.rectangles[0].lineWidth = 20
+        // Half the width past the shape, then the usual 5 pt.
+        XCTAssertEqual(
+            view.handleSpots().first { $0.handle == .corner(x: .max, y: .max) }?.center,
+            NSPoint(x: 415, y: 315))
+        try window.sendMouseGesture(from: NSPoint(x: 415, y: 315), by: NSPoint(x: 50, y: 20))
+        XCTAssertEqual(view.rectangles[0].bounds, NSRect(x: 200, y: 200, width: 250, height: 120))
     }
 
     func testACornerPressWithSeveralSelectedMovesThemAll() throws {

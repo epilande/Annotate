@@ -298,10 +298,9 @@ final class SelectionFeatureTests: XCTestCase {
         
         let bounds = overlayView.getObjectBounds(.line(index: 0))
         
-        XCTAssertEqual(bounds.origin.x, 100)
-        XCTAssertEqual(bounds.origin.y, 100)
-        XCTAssertEqual(bounds.width, 100)
-        XCTAssertEqual(bounds.height, 100)
+        // Half the width, straight out from a 45 degree line.
+        let reach = 1 / sqrt(2.0)
+        assertEqual(bounds, NSRect(x: 100, y: 100, width: 100, height: 100).insetBy(dx: -reach, dy: -reach))
     }
     
     func testGetObjectBoundsRectangle() {
@@ -316,10 +315,7 @@ final class SelectionFeatureTests: XCTestCase {
         
         let bounds = overlayView.getObjectBounds(.rectangle(index: 0))
         
-        XCTAssertEqual(bounds.origin.x, 50)
-        XCTAssertEqual(bounds.origin.y, 50)
-        XCTAssertEqual(bounds.width, 100)
-        XCTAssertEqual(bounds.height, 100)
+        assertEqual(bounds, NSRect(x: 49, y: 49, width: 102, height: 102))
     }
     
     func testCalculateSelectionBoundingBoxSingleObject() {
@@ -336,10 +332,7 @@ final class SelectionFeatureTests: XCTestCase {
         let boundingBox = overlayView.calculateSelectionBoundingBox()
         
         // Should be the line bounds with 5pt padding
-        XCTAssertEqual(boundingBox.origin.x, 95)
-        XCTAssertEqual(boundingBox.origin.y, 95)
-        XCTAssertEqual(boundingBox.width, 110)
-        XCTAssertEqual(boundingBox.height, 110)
+        assertEqual(boundingBox, overlayView.getObjectBounds(.line(index: 0)).insetBy(dx: -5, dy: -5))
     }
     
     func testCalculateSelectionBoundingBoxMultipleObjects() {
@@ -367,12 +360,65 @@ final class SelectionFeatureTests: XCTestCase {
         let boundingBox = overlayView.calculateSelectionBoundingBox()
         
         // Should encompass both objects with padding
-        XCTAssertEqual(boundingBox.origin.x, 95)
-        XCTAssertEqual(boundingBox.origin.y, 95)
-        XCTAssertEqual(boundingBox.width, 310) // From 95 to 405
-        XCTAssertEqual(boundingBox.height, 310)
+        let both = overlayView.getObjectBounds(.line(index: 0)).union(overlayView.getObjectBounds(.circle(index: 0)))
+        assertEqual(boundingBox, both.insetBy(dx: -5, dy: -5))
     }
     
+    private func assertEqual(_ actual: NSRect, _ expected: NSRect, line: UInt = #line) {
+        XCTAssertEqual(actual.minX, expected.minX, accuracy: 0.001, line: line)
+        XCTAssertEqual(actual.minY, expected.minY, accuracy: 0.001, line: line)
+        XCTAssertEqual(actual.maxX, expected.maxX, accuracy: 0.001, line: line)
+        XCTAssertEqual(actual.maxY, expected.maxY, accuracy: 0.001, line: line)
+    }
+
+    func testBoundsTakeInAThickStroke() {
+        let start = NSPoint(x: 100, y: 100)
+        let end = NSPoint(x: 300, y: 200)
+        let outline = TestFactory.createRectangle(start: start, end: end, lineWidth: 20)
+        var filled = outline
+        filled.style = .filled
+        var redaction = outline
+        redaction.style = .solid
+        overlayView.rectangles = [outline, filled, redaction]
+        overlayView.circles = [TestFactory.createCircle(start: start, end: end, lineWidth: 20)]
+
+        let painted = NSRect(x: 90, y: 90, width: 220, height: 120)
+        assertEqual(overlayView.getObjectBounds(.rectangle(index: 0)), painted)
+        assertEqual(overlayView.getObjectBounds(.rectangle(index: 1)), painted)
+        assertEqual(overlayView.getObjectBounds(.circle(index: 0)), painted)
+        // A redaction paints no outline, whatever width it was drawn at.
+        assertEqual(overlayView.getObjectBounds(.rectangle(index: 2)), outline.bounds)
+    }
+
+    func testBoundsTakeInAThickLineAndArrowhead() {
+        let start = NSPoint(x: 100, y: 100)
+        let end = NSPoint(x: 300, y: 100)
+        overlayView.lines = [Line(startPoint: start, endPoint: end, color: .red, lineWidth: 20)]
+        overlayView.arrows = [TestFactory.createArrow(start: start, end: end, lineWidth: 20)]
+
+        assertEqual(
+            overlayView.getObjectBounds(.line(index: 0)), NSRect(x: 100, y: 90, width: 200, height: 20))
+        // The head is 4 line widths across.
+        assertEqual(
+            overlayView.getObjectBounds(.arrow(index: 0)), NSRect(x: 100, y: 60, width: 200, height: 80))
+    }
+
+    func testALineWithNoLengthKeepsItsPlace() {
+        let point = NSPoint(x: 100, y: 100)
+        overlayView.lines = [Line(startPoint: point, endPoint: point, color: .red, lineWidth: 20)]
+        XCTAssertEqual(overlayView.getObjectBounds(.line(index: 0)), NSRect(origin: point, size: .zero))
+    }
+
+    func testAPressOnTheOuterEdgeOfAThickStrokeIsInsideTheSelectionBox() {
+        overlayView.rectangles = [
+            TestFactory.createRectangle(
+                start: NSPoint(x: 100, y: 100), end: NSPoint(x: 300, y: 200), lineWidth: 20)
+        ]
+        overlayView.selectedObjects = [.rectangle(index: 0)]
+        XCTAssertTrue(overlayView.isPointInSelectionBoundingBox(NSPoint(x: 91, y: 150)))
+        XCTAssertFalse(overlayView.isPointInSelectionBoundingBox(NSPoint(x: 84, y: 150)))
+    }
+
     func testIsPointInSelectionBoundingBox() {
         let line = Line(
             startPoint: NSPoint(x: 100, y: 100),
