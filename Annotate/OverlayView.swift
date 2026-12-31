@@ -3557,6 +3557,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
         }
         selectionDragOffset = nil
         selectionOriginalData.removeAll()
+        endRedactionDrag()
     }
 
     /// Registers undoing a move. A plain click passes the same position twice and adds no step, so

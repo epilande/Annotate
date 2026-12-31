@@ -126,8 +126,6 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertTrue(activated.isEmpty, "The user's app was active all along")
     }
 
-    /// Shift+Esc hands the keyboard over with Shift still down, so the overlay never sees its
-    /// release. The next drag has to notice Shift anyway.
     func testEnteringAlwaysOnClearsTheSelection() throws {
         openOverlayWithTheKeyboard()
         addArrow()
@@ -175,6 +173,25 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertNil(view.selectionRectStart)
     }
 
+    func testEnteringAlwaysOnMidMoveOfARedactionEndsItsPreview() throws {
+        openOverlayWithTheKeyboard()
+        let view = try XCTUnwrap(overlay.overlayView)
+        view.redactionSampler = StubRedactionSampler()
+        var redaction = TestFactory.createRectangle(start: NSPoint(x: 200, y: 200), end: NSPoint(x: 400, y: 300))
+        redaction.style = .pixelate
+        view.rectangles = [redaction]
+        view.currentTool = .select
+        overlay.mouseDown(with: try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseDown, location: NSPoint(x: 300, y: 250))))
+        overlay.mouseDragged(with: try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseDragged, location: NSPoint(x: 330, y: 250))))
+        XCTAssertTrue(view.isRedactionDragActive)
+        undoStep { appDelegate.toggleAlwaysOnMode() }
+        XCTAssertFalse(view.isRedactionDragActive)
+    }
+
+    /// Shift+Esc hands the keyboard over with Shift still down, so the overlay never sees its
+    /// release. The next drag has to notice Shift anyway.
     func testShiftConstrainsTheFirstDragAfterShiftEscape() throws {
         func shiftDown() throws -> NSEvent {
             try XCTUnwrap(TestEvents.createKeyEvent(type: .flagsChanged, keyCode: 56, modifierFlags: .shift))
