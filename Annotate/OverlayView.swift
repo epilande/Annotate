@@ -595,6 +595,14 @@ class OverlayView: NSView, NSTextFieldDelegate {
         fadeClock = { frozenAt }
         (window as? OverlayWindow)?.stopFadeLoop()
     }
+    /// Drops the selection, and a selection rectangle still being drawn.
+    func clearSelection() {
+        selectedObjects.removeAll()
+        isDrawingSelectionRect = false
+        selectionRectStart = nil
+        selectionRectEnd = nil
+    }
+
 
     /// Lets the fade run on the real clock again. Each annotation picks up the fade its age
     /// gives it; creation times stay as they are, since undo finds annotations by them.
@@ -1294,6 +1302,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
             return (object, line.id, line.startPoint, line.endPoint)
         case .arrow(let index) where index < arrows.count:
             let arrow = arrows[index]
+        guard !isReadOnlyMode else { return [] }
             return (object, arrow.id, arrow.startPoint, arrow.endPoint)
         default:
             return nil
@@ -1305,7 +1314,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
     /// `box` is the selection box when the caller already has it, since measuring a label is slow.
     func handleSpots(on box: NSRect? = nil) -> [HandleSpot] {
         if selectedTextIndex() != nil { return HandleSpot.onLabel(box ?? calculateSelectionBoundingBox()) }
-        guard currentTool == .select, !isReadOnlyMode, let shape = selectedShape() else { return [] }
+        guard currentTool == .select, let shape = selectedShape() else { return [] }
         switch shape.object {
         case .line, .arrow:
             return HandleSpot.onLine(from: shape.start, to: shape.end, padding: Self.selectionPadding)
@@ -3539,6 +3548,17 @@ class OverlayView: NSView, NSTextFieldDelegate {
     }
     
     /// Whether two `getObjectPosition` values differ by more than rounding. A drag that ends where
+    /// Ends a drag of the selection, leaving each moved annotation an undo step.
+    func endSelectionMove() {
+        for object in selectedObjects {
+            if let original = selectionOriginalData[object], let current = getObjectPosition(object) {
+                registerMoveUndo(object: object, from: original, to: current)
+            }
+        }
+        selectionDragOffset = nil
+        selectionOriginalData.removeAll()
+    }
+
     /// it began can leave a coordinate off by a tiny fraction.
     private static func positionChanged(from oldPos: Any, to newPos: Any) -> Bool {
         func points(_ position: Any) -> [NSPoint] {

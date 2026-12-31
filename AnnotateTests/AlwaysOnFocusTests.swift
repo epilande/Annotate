@@ -128,6 +128,53 @@ final class AlwaysOnFocusTests: XCTestCase {
 
     /// Shift+Esc hands the keyboard over with Shift still down, so the overlay never sees its
     /// release. The next drag has to notice Shift anyway.
+    func testEnteringAlwaysOnClearsTheSelection() throws {
+        openOverlayWithTheKeyboard()
+        addArrow()
+        let view = try XCTUnwrap(overlay.overlayView)
+        view.textAnnotations = [TestFactory.createTextAnnotation(text: "Label", position: NSPoint(x: 300, y: 300))]
+        for object in [SelectedObject.arrow(index: 0), .text(index: 0)] {
+            view.currentTool = .select
+            view.selectedObjects = [object]
+            overlay.keyDown(with: try key("\u{1b}", 53, .shift))
+            XCTAssertTrue(appDelegate.alwaysOnMode)
+            XCTAssertTrue(view.selectedObjects.isEmpty)
+            XCTAssertEqual(view.handleSpots(), [])
+            appDelegate.toggleAlwaysOnMode()
+            XCTAssertTrue(view.selectedObjects.isEmpty, "Leaving Always-On brings no selection back")
+        }
+        XCTAssertEqual(view.arrows.count, 1)
+        XCTAssertEqual(view.textAnnotations.count, 1)
+    }
+
+    func testEnteringAlwaysOnMidMoveKeepsTheMoveUndoable() throws {
+        openOverlayWithTheKeyboard()
+        let view = try XCTUnwrap(overlay.overlayView)
+        view.rectangles = [TestFactory.createRectangle(start: NSPoint(x: 200, y: 200), end: NSPoint(x: 400, y: 300))]
+        let before = view.rectangles[0].bounds
+        view.currentTool = .select
+        overlay.mouseDown(with: try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseDown, location: NSPoint(x: 200, y: 250))))
+        overlay.mouseDragged(with: try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseDragged, location: NSPoint(x: 230, y: 250))))
+        undoStep { appDelegate.toggleAlwaysOnMode() }
+        XCTAssertEqual(view.rectangles[0].bounds, before.offsetBy(dx: 30, dy: 0))
+        view.undo()
+        XCTAssertEqual(view.rectangles[0].bounds, before)
+    }
+
+    func testEnteringAlwaysOnMidMarqueeDropsIt() throws {
+        openOverlayWithTheKeyboard()
+        let view = try XCTUnwrap(overlay.overlayView)
+        view.currentTool = .select
+        overlay.mouseDown(with: try XCTUnwrap(
+            TestEvents.createMouseEvent(type: .leftMouseDown, location: NSPoint(x: 200, y: 250))))
+        XCTAssertTrue(view.isDrawingSelectionRect)
+        appDelegate.toggleAlwaysOnMode()
+        XCTAssertFalse(view.isDrawingSelectionRect)
+        XCTAssertNil(view.selectionRectStart)
+    }
+
     func testShiftConstrainsTheFirstDragAfterShiftEscape() throws {
         func shiftDown() throws -> NSEvent {
             try XCTUnwrap(TestEvents.createKeyEvent(type: .flagsChanged, keyCode: 56, modifierFlags: .shift))

@@ -499,6 +499,14 @@ final class SelectResizeTests: XCTestCase {
         XCTAssertEqual(view.handle(at: topRight), .corner(x: .max, y: .max))
     }
 
+    func testALabelHasNoHandlesInAReadOnlyOverlay() {
+        view.textAnnotations = [TestFactory.createTextAnnotation(text: "Label", position: start)]
+        view.selectedObjects = [.text(index: 0)]
+        XCTAssertEqual(handles, [.left, .right])
+        view.isReadOnlyMode = true
+        XCTAssertEqual(handles, [])
+    }
+
     func testACornerPressWithSeveralSelectedMovesThemAll() throws {
         placeRectangle()
         placeOval()

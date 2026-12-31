@@ -1712,6 +1712,9 @@ class OverlayWindow: NSPanel {
         NSEvent.isMouseCoalescingEnabled = snapshot
         mouseCoalescingSnapshot = nil
     }
+        // Nothing can be selected there, so no selection box or handles stay behind.
+        overlayView.endSelectionMove()
+        overlayView.clearSelection()
 
     override func mouseUp(with event: NSEvent) {
         // Before any early return, so a tool switch mid-drag never leaves the snapshot held.
@@ -1791,21 +1794,7 @@ class OverlayWindow: NSPanel {
 
         // Handle selection drag end
         if overlayView.currentTool == .select && !overlayView.selectedObjects.isEmpty {
-            // Register undo for all moved objects
-            for obj in overlayView.selectedObjects {
-                if let originalData = overlayView.selectionOriginalData[obj] {
-                    let newData = overlayView.getObjectPosition(obj)
-                    if let newPos = newData {
-                        overlayView.registerMoveUndo(
-                            object: obj,
-                            from: originalData,
-                            to: newPos
-                        )
-                    }
-                }
-            }
-            overlayView.selectionDragOffset = nil
-            overlayView.selectionOriginalData.removeAll()
+            overlayView.endSelectionMove()
             return
         }
 
