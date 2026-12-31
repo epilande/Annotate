@@ -403,6 +403,82 @@ final class SelectionFeatureTests: XCTestCase {
             overlayView.getObjectBounds(.arrow(index: 0)), NSRect(x: 100, y: 60, width: 200, height: 80))
     }
 
+    private func stroke(_ points: [NSPoint], lineWidth: CGFloat = 20) -> DrawingPath {
+        TestFactory.createDrawingPath(
+            points: points.map { TestFactory.createTimedPoint(x: $0.x, y: $0.y) }, lineWidth: lineWidth)
+    }
+
+    func testBoundsTakeInAThickPenOrHighlighterStroke() {
+        let points = [NSPoint(x: 100, y: 100), NSPoint(x: 200, y: 180), NSPoint(x: 300, y: 100)]
+        overlayView.paths = [stroke(points), stroke([points[0]]), stroke([])]
+        overlayView.highlightPaths = [stroke(points)]
+
+        let box = NSRect(x: 100, y: 100, width: 200, height: 80)
+        assertEqual(overlayView.getObjectBounds(.path(index: 0)), box.insetBy(dx: -10, dy: -10))
+        assertEqual(overlayView.getObjectBounds(.path(index: 1)), NSRect(x: 90, y: 90, width: 20, height: 20))
+        XCTAssertEqual(overlayView.getObjectBounds(.path(index: 2)), .zero)
+        let reach = 10 * ToolType.highlighter.strokeWidthMultiplier
+        assertEqual(overlayView.getObjectBounds(.highlight(index: 0)), box.insetBy(dx: -reach, dy: -reach))
+
+        // The box fits the paint exactly.
+        assertEqual(
+            overlayView.getObjectBounds(.path(index: 0)), overlayView.paths[0].ink(tool: .pen).boundingBoxOfPath)
+    }
+
+    func testAPressOnTheOuterEdgeOfAThickPenStrokeIsInsideTheSelectionBox() {
+        overlayView.paths = [stroke([NSPoint(x: 100, y: 100), NSPoint(x: 300, y: 100)])]
+        overlayView.selectedObjects = [.path(index: 0)]
+        XCTAssertTrue(overlayView.isPointInSelectionBoundingBox(NSPoint(x: 200, y: 114)))
+        XCTAssertFalse(overlayView.isPointInSelectionBoundingBox(NSPoint(x: 200, y: 116)))
+    }
+
+    // MARK: - Marquees over thick strokes
+
+    func testAMarqueeOverOnlyTheOuterHalfOfAStrokeSelectsIt() {
+        let start = NSPoint(x: 100, y: 100)
+        let end = NSPoint(x: 300, y: 100)
+        let corner = NSPoint(x: 300, y: 200)
+        overlayView.lines = [Line(startPoint: start, endPoint: end, color: .red, lineWidth: 20)]
+        overlayView.arrows = [TestFactory.createArrow(start: start, end: end, lineWidth: 20)]
+        overlayView.rectangles = [TestFactory.createRectangle(start: start, end: corner, lineWidth: 20)]
+        overlayView.circles = [TestFactory.createCircle(start: start, end: corner, lineWidth: 20)]
+        overlayView.paths = [stroke([start, end])]
+        overlayView.highlightPaths = [stroke([start, end], lineWidth: 20 / ToolType.highlighter.strokeWidthMultiplier)]
+        let all: Set<SelectedObject> = [
+            .line(index: 0), .arrow(index: 0), .rectangle(index: 0), .circle(index: 0), .path(index: 0),
+            .highlight(index: 0),
+        ]
+
+        // The strokes paint down to y = 90, around a center line at y = 100. The freehand
+        // strokes' points are all outside the marquee.
+        XCTAssertEqual(overlayView.findObjectsInRect(NSRect(x: 180, y: 80, width: 40, height: 15)), all)
+        XCTAssertEqual(overlayView.findObjectsInRect(NSRect(x: 180, y: 95, width: 40, height: 0)), all, "Flat")
+        XCTAssertEqual(overlayView.findObjectsInRect(NSRect(x: 180, y: 70, width: 40, height: 18)), [])
+    }
+
+    func testAMarqueeOverTheEmptyCornerOfAStrokesBoxSelectsNothing() {
+        let start = NSPoint(x: 100, y: 100)
+        let end = NSPoint(x: 300, y: 300)
+        overlayView.lines = [Line(startPoint: start, endPoint: end, color: .red, lineWidth: 20)]
+        overlayView.arrows = [TestFactory.createArrow(start: start, end: end, lineWidth: 5)]
+        overlayView.paths = [stroke([start, end])]
+        overlayView.highlightPaths = [stroke([start, end], lineWidth: 5)]
+        XCTAssertEqual(overlayView.findObjectsInRect(NSRect(x: 100, y: 250, width: 50, height: 50)), [])
+    }
+
+    func testAMarqueeOverAnArrowheadsSideSelectsIt() {
+        overlayView.arrows = [
+            TestFactory.createArrow(start: NSPoint(x: 100, y: 100), end: NSPoint(x: 300, y: 100), lineWidth: 20)
+        ]
+        XCTAssertEqual(
+            overlayView.findObjectsInRect(NSRect(x: 225, y: 120, width: 15, height: 10)), [.arrow(index: 0)])
+    }
+
+    func testAMarqueeInsideAThickStrokeSelectsIt() {
+        overlayView.paths = [stroke([NSPoint(x: 100, y: 100), NSPoint(x: 300, y: 100)], lineWidth: 40)]
+        XCTAssertEqual(overlayView.findObjectsInRect(NSRect(x: 180, y: 105, width: 10, height: 10)), [.path(index: 0)])
+    }
+
     func testALineWithNoLengthKeepsItsPlace() {
         let point = NSPoint(x: 100, y: 100)
         overlayView.lines = [Line(startPoint: point, endPoint: point, color: .red, lineWidth: 20)]

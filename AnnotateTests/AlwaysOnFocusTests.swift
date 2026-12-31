@@ -173,6 +173,53 @@ final class AlwaysOnFocusTests: XCTestCase {
         XCTAssertNil(view.selectionRectStart)
     }
 
+    func testEnteringAlwaysOnMidDrawDropsThePreview() throws {
+        let view = try XCTUnwrap(overlay.overlayView)
+        view.redactionSampler = StubRedactionSampler()
+        let entries: [(name: String, run: () throws -> Void)] = [
+            ("Shift+Esc", { self.overlay.sendEvent(try self.key("\u{1B}", 53, .shift)) }),
+            ("The hotkey or menu", { self.appDelegate.toggleAlwaysOnMode() }),
+        ]
+        let tools: [ToolType] = [
+            .pen, .highlighter, .arrow, .line, .rectangle, .filledRectangle, .redact, .circle, .filledCircle,
+        ]
+        for (name, enter) in entries {
+            for tool in tools {
+                let message = "\(name), \(tool)"
+                openOverlayWithTheKeyboard()
+                view.currentTool = tool
+                overlay.mouseDown(with: try XCTUnwrap(
+                    TestEvents.createMouseEvent(type: .leftMouseDown, location: NSPoint(x: 200, y: 200))))
+                overlay.mouseDragged(with: try XCTUnwrap(
+                    TestEvents.createMouseEvent(type: .leftMouseDragged, location: NSPoint(x: 300, y: 280))))
+                XCTAssertTrue(hasPreview(view), message)
+
+                try enter()
+
+                XCTAssertTrue(appDelegate.alwaysOnMode, message)
+                XCTAssertFalse(hasPreview(view), message)
+                XCTAssertFalse(view.isRedactionDragActive, message)
+
+                // The rest of the drag draws nothing either.
+                overlay.mouseDragged(with: try XCTUnwrap(
+                    TestEvents.createMouseEvent(type: .leftMouseDragged, location: NSPoint(x: 350, y: 300))))
+                overlay.mouseUp(with: try XCTUnwrap(
+                    TestEvents.createMouseEvent(type: .leftMouseUp, location: NSPoint(x: 350, y: 300))))
+                XCTAssertFalse(hasPreview(view), message)
+                XCTAssertTrue(view.paths.isEmpty && view.highlightPaths.isEmpty, message)
+                XCTAssertTrue(view.arrows.isEmpty && view.lines.isEmpty, message)
+                XCTAssertTrue(view.rectangles.isEmpty && view.circles.isEmpty, message)
+                XCTAssertNotEqual(overlay.undoManager?.canUndo, true, message)
+                appDelegate.toggleAlwaysOnMode()
+            }
+        }
+    }
+
+    private func hasPreview(_ view: OverlayView) -> Bool {
+        view.currentPath != nil || view.currentHighlight != nil || view.currentArrow != nil
+            || view.currentLine != nil || view.currentRectangle != nil || view.currentCircle != nil
+    }
+
     func testEnteringAlwaysOnMidMoveOfARedactionEndsItsPreview() throws {
         openOverlayWithTheKeyboard()
         let view = try XCTUnwrap(overlay.overlayView)
