@@ -557,6 +557,7 @@ final class SelectResizeTests: XCTestCase {
         let canvas = CursorRectView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         canvas.currentTool = .text
         canvas.textAnnotations = [TestFactory.createTextAnnotation(text: "Label", position: start)]
+        canvas.selectedObjects = [.text(index: 0)]
         canvas.refresh()
         XCTAssertEqual(canvas.cursorRects.map(\.rect), [canvas.bounds])
         XCTAssertEqual(canvas.cursorRects.map(\.cursor), [.iBeam])
