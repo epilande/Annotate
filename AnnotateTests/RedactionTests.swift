@@ -317,6 +317,8 @@ final class RedactionTests: XCTestCase, Sendable {
         window.mouseDown(with: try XCTUnwrap(TestEvents.createMouseEvent(
             type: .leftMouseDown, location: NSPoint(x: 200, y: 200))))
         XCTAssertEqual(window.overlayView.currentRectangle?.style, .outline)
+        window.mouseDragged(with: try XCTUnwrap(TestEvents.createMouseEvent(
+            type: .leftMouseDragged, location: NSPoint(x: 250, y: 250))))
         window.mouseUp(with: try XCTUnwrap(TestEvents.createMouseEvent(
             type: .leftMouseUp, location: NSPoint(x: 250, y: 250))))
         XCTAssertEqual(window.overlayView.rectangles.last?.style, .outline)

@@ -1385,6 +1385,10 @@ class OverlayWindow: NSPanel {
     /// whose pointer slipped a little.
     static let marqueeDragThreshold: CGFloat = 4
 
+    /// How far apart a new shape's two points have to be for it to be a shape and not a click whose
+    /// pointer slipped a little. The same distance that makes a selection rectangle.
+    static let shapeDragThreshold = marqueeDragThreshold
+
     /// Follows a Text-tool drag that started on empty canvas. Once it moves far enough
     /// sideways, the label the press opened gives way to a box outline.
     private func continueTextBoxDrag(to point: NSPoint) {
@@ -1607,42 +1611,53 @@ class OverlayWindow: NSPanel {
         }
     }
 
-    private func commitShape(_ tool: ToolType) {
+    /// Whether a shape drawn between these points is big enough to keep.
+    private static func isShape(from start: NSPoint, to end: NSPoint) -> Bool {
+        hypot(end.x - start.x, end.y - start.y) >= shapeDragThreshold
+    }
+
+    /// Commits the shape being drawn, or drops it when it's too small to be one. Returns whether it
+    /// was committed.
+    private func commitShape(_ tool: ToolType) -> Bool {
         switch tool {
         case .arrow:
-            if var currentArrow = overlayView.currentArrow {
-                currentArrow.creationTime = CACurrentMediaTime()
-                overlayView.registerUndo(action: .addArrow(currentArrow))
-                overlayView.arrows.append(currentArrow)
-                overlayView.currentArrow = nil
-            }
+            defer { overlayView.currentArrow = nil }
+            guard var arrow = overlayView.currentArrow, Self.isShape(from: arrow.startPoint, to: arrow.endPoint)
+            else { return false }
+            arrow.creationTime = CACurrentMediaTime()
+            overlayView.registerUndo(action: .addArrow(arrow))
+            overlayView.arrows.append(arrow)
         case .line:
-            if var currentLine = overlayView.currentLine {
-                currentLine.creationTime = CACurrentMediaTime()
-                overlayView.registerUndo(action: .addLine(currentLine))
-                overlayView.lines.append(currentLine)
-                overlayView.currentLine = nil
-            }
+            defer { overlayView.currentLine = nil }
+            guard var line = overlayView.currentLine, Self.isShape(from: line.startPoint, to: line.endPoint)
+            else { return false }
+            line.creationTime = CACurrentMediaTime()
+            overlayView.registerUndo(action: .addLine(line))
+            overlayView.lines.append(line)
         case .rectangle, .filledRectangle, .redact:
-            if var currentRectangle = overlayView.currentRectangle {
-                currentRectangle.creationTime = CACurrentMediaTime()
-                // Keep the live sample on screen, but not on the undo stack.
-                var undoRectangle = currentRectangle
-                undoRectangle.sample = nil
-                overlayView.registerUndo(action: .addRectangle(undoRectangle))
-                overlayView.rectangles.append(currentRectangle)
-                overlayView.currentRectangle = nil
-            }
+            defer { overlayView.currentRectangle = nil }
+            guard var rectangle = overlayView.currentRectangle,
+                Self.isShape(from: rectangle.startPoint, to: rectangle.endPoint)
+            else { return false }
+            // A redaction has no outline, so a perfectly flat one would be invisible.
+            if rectangle.isRedaction, rectangle.bounds.isEmpty { return false }
+            rectangle.creationTime = CACurrentMediaTime()
+            // Keep the live sample on screen, but not on the undo stack.
+            var undoRectangle = rectangle
+            undoRectangle.sample = nil
+            overlayView.registerUndo(action: .addRectangle(undoRectangle))
+            overlayView.rectangles.append(rectangle)
         case .circle, .filledCircle:
-            if var currentCircle = overlayView.currentCircle {
-                currentCircle.creationTime = CACurrentMediaTime()
-                overlayView.registerUndo(action: .addCircle(currentCircle))
-                overlayView.circles.append(currentCircle)
-                overlayView.currentCircle = nil
-            }
+            defer { overlayView.currentCircle = nil }
+            guard var circle = overlayView.currentCircle, Self.isShape(from: circle.startPoint, to: circle.endPoint)
+            else { return false }
+            circle.creationTime = CACurrentMediaTime()
+            overlayView.registerUndo(action: .addCircle(circle))
+            overlayView.circles.append(circle)
         default:
-            break
+            return false
         }
+        return true
     }
 
     // Discards the in-flight stroke and restores mouse coalescing. Dropping the
@@ -1667,9 +1682,8 @@ class OverlayWindow: NSPanel {
             committed = true
         }
         if let shapeTool = activeShapeTool {
-            commitShape(shapeTool)
+            if commitShape(shapeTool) { committed = true }
             activeShapeTool = nil
-            committed = true
         }
         return committed
     }
