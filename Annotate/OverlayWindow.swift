@@ -1712,6 +1712,9 @@ class OverlayWindow: NSPanel {
         restoreMouseCoalescing()
         cancelFreehandStroke()
         overlayView.endResize()
+        // Nothing can be selected there, so no selection box or handles stay behind.
+        overlayView.endSelectionMove()
+        overlayView.clearSelection()
     }
 
     private func beginUncoalescedFreehandInput() {
@@ -1726,9 +1729,6 @@ class OverlayWindow: NSPanel {
         NSEvent.isMouseCoalescingEnabled = snapshot
         mouseCoalescingSnapshot = nil
     }
-        // Nothing can be selected there, so no selection box or handles stay behind.
-        overlayView.endSelectionMove()
-        overlayView.clearSelection()
 
     override func mouseUp(with event: NSEvent) {
         // Before any early return, so a tool switch mid-drag never leaves the snapshot held.

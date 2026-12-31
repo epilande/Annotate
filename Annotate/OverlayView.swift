@@ -595,6 +595,14 @@ class OverlayView: NSView, NSTextFieldDelegate {
         selectedObjects.removeAll()
     }
 
+    /// Drops the selection, and a selection rectangle still being drawn.
+    func clearSelection() {
+        selectedObjects.removeAll()
+        isDrawingSelectionRect = false
+        selectionRectStart = nil
+        selectionRectEnd = nil
+    }
+
     /// Holds every annotation at its current fade while Capture Area's picker is open. Fade
     /// Mode's default hold is shorter than a drag, so without this an area would empty before
     /// it was picked. Wraps the clock rather than replacing it, so a test clock keeps running
@@ -607,14 +615,6 @@ class OverlayView: NSView, NSTextFieldDelegate {
         fadeClock = { frozenAt }
         (window as? OverlayWindow)?.stopFadeLoop()
     }
-    /// Drops the selection, and a selection rectangle still being drawn.
-    func clearSelection() {
-        selectedObjects.removeAll()
-        isDrawingSelectionRect = false
-        selectionRectStart = nil
-        selectionRectEnd = nil
-    }
-
 
     /// Lets the fade run on the real clock again. Each annotation picks up the fade its age
     /// gives it; creation times stay as they are, since undo finds annotations by them.
@@ -1171,16 +1171,16 @@ class OverlayView: NSView, NSTextFieldDelegate {
         )
     }
     
+    /// What the selection box surrounds.
     func getObjectBounds(_ object: SelectedObject) -> NSRect {
         switch object {
+        // Shapes are measured as painted, so a thick stroke stays inside the box around it.
         case .arrow(let index):
             guard index < arrows.count else { return .zero }
             return arrows[index].ink.boundingBoxOfPath
 
-    /// What the selection box surrounds.
         case .line(let index):
             guard index < lines.count else { return .zero }
-        // Shapes are measured as painted, so a thick stroke stays inside the box around it.
             return lines[index].paintedBounds
 
         case .rectangle(let index):
@@ -1292,7 +1292,6 @@ class OverlayView: NSView, NSTextFieldDelegate {
             return (object, line.id, line.startPoint, line.endPoint)
         case .arrow(let index) where index < arrows.count:
             let arrow = arrows[index]
-        guard !isReadOnlyMode else { return [] }
             return (object, arrow.id, arrow.startPoint, arrow.endPoint)
         default:
             return nil
@@ -1303,6 +1302,7 @@ class OverlayView: NSView, NSTextFieldDelegate {
     /// single shape, or the ends of a single line or arrow. Anything else has none.
     /// `box` is the selection box when the caller already has it, since measuring a label is slow.
     func handleSpots(on box: NSRect? = nil) -> [HandleSpot] {
+        guard !isReadOnlyMode else { return [] }
         if selectedTextIndex() != nil { return HandleSpot.onLabel(box ?? calculateSelectionBoundingBox()) }
         guard currentTool == .select, let shape = selectedShape() else { return [] }
         switch shape.object {
@@ -3535,17 +3535,6 @@ class OverlayView: NSView, NSTextFieldDelegate {
     }
     
     /// Whether two `getObjectPosition` values differ by more than rounding. A drag that ends where
-    /// Ends a drag of the selection, leaving each moved annotation an undo step.
-    func endSelectionMove() {
-        for object in selectedObjects {
-            if let original = selectionOriginalData[object], let current = getObjectPosition(object) {
-                registerMoveUndo(object: object, from: original, to: current)
-            }
-        }
-        selectionDragOffset = nil
-        selectionOriginalData.removeAll()
-    }
-
     /// it began can leave a coordinate off by a tiny fraction.
     private static func positionChanged(from oldPos: Any, to newPos: Any) -> Bool {
         func points(_ position: Any) -> [NSPoint] {
@@ -3557,6 +3546,17 @@ class OverlayView: NSView, NSTextFieldDelegate {
             }
         }
         return zip(points(oldPos), points(newPos)).contains { hypot($1.x - $0.x, $1.y - $0.y) > 0.001 }
+    }
+
+    /// Ends a drag of the selection, leaving each moved annotation an undo step.
+    func endSelectionMove() {
+        for object in selectedObjects {
+            if let original = selectionOriginalData[object], let current = getObjectPosition(object) {
+                registerMoveUndo(object: object, from: original, to: current)
+            }
+        }
+        selectionDragOffset = nil
+        selectionOriginalData.removeAll()
     }
 
     /// Registers undoing a move. A plain click passes the same position twice and adds no step, so
