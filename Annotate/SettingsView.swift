@@ -124,7 +124,8 @@ final class SettingsNavigation {
     /// Goes to a search result, or to the row that brings a hidden one back. That row can be in
     /// another pane: Dimming Shortcut Shows Spotlight needs a shortcut from the Shortcuts pane.
     @MainActor
-    func open(_ destination: SettingsDestination, cursorRows: CursorRows = .current) {
+    func open(_ destination: SettingsDestination, cursorRows: CursorRows? = nil) {
+        let cursorRows = cursorRows ?? .current
         selection = (cursorRows.hidden(destination)?.substitute ?? destination).pane
         match = destination
         jumps += 1
