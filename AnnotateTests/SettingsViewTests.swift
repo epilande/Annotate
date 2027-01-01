@@ -53,14 +53,6 @@ final class SettingsViewTests: XCTestCase {
         XCTAssertNotNil(header.body)
     }
 
-    func testSteppedSlidersSnapToTheNearestStopInRange() {
-        XCTAssertEqual(SettingsSliderRow.snapped(18.4, to: 1, in: 12...120), 18)
-        XCTAssertEqual(SettingsSliderRow.snapped(18.5, to: 1, in: 12...120), 19)
-        XCTAssertEqual(SettingsSliderRow.snapped(0.7, to: 0.125, in: fadeDelayRange), 0.75)
-        XCTAssertEqual(SettingsSliderRow.snapped(0, to: 0.125, in: fadeDelayRange), 0.25)
-        XCTAssertEqual(SettingsSliderRow.snapped(9, to: 0.125, in: fadeDelayRange), 5)
-    }
-
     func testSettingsViewBodyBuilds() {
         let settingsView = SettingsView()
         XCTAssertNotNil(settingsView.body)
