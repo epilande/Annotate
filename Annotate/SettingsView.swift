@@ -53,6 +53,20 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
+extension SettingsPane {
+    /// Other words the sidebar search finds the pane by.
+    var keywords: [String] {
+        switch self {
+        case .general: ["preferences"]
+        case .tools: []
+        case .board: ["whiteboard", "blackboard"]
+        case .cursor: ["pointer", "mouse"]
+        case .capture: ["screenshot"]
+        case .shortcuts: ["hotkey", "keybinding"]
+        }
+    }
+}
+
 /// Bold title and secondary subtitle shown at the top of each settings pane.
 struct PaneHeader: View {
     let pane: SettingsPane
@@ -79,6 +93,72 @@ final class SettingsNavigation {
     /// Set when a capture found Screen Recording off. The Capture pane asks for access as it
     /// shows, then clears it.
     var requestsScreenRecording = false
+
+    private(set) var searchText = ""
+    /// The search result the user chose, whose rows are tinted.
+    private(set) var match: SettingsDestination?
+    /// Counts the times a result was chosen, so choosing one again scrolls back to it.
+    private(set) var jumps = 0
+
+    /// Shows `pane` and ends any search, which could leave it out of the sidebar.
+    func show(_ pane: SettingsPane) {
+        searchText = ""
+        match = nil
+        selection = pane
+    }
+
+    /// Filters the sidebar. The open pane stays until the user picks a result.
+    @MainActor
+    func search(for text: String) {
+        searchText = text
+        if SettingsSearch.isBlank(text) || !destinations.contains(where: { $0 == match }) {
+            match = nil
+        }
+    }
+
+    /// Goes to a search result.
+    func open(_ destination: SettingsDestination) {
+        selection = destination.pane
+        match = destination
+        jumps += 1
+    }
+
+    /// Return in the search field: the chosen result again, or the first one.
+    @MainActor
+    func openMatch() {
+        guard !SettingsSearch.isBlank(searchText), let destination = match ?? destinations.first else { return }
+        open(destination)
+    }
+
+    /// The arrow keys in the search field. Stops at either end of the results.
+    @MainActor
+    func moveMatch(by offset: Int) {
+        guard !SettingsSearch.isBlank(searchText) else { return }
+        let destinations = destinations
+        guard let match, let index = destinations.firstIndex(of: match) else {
+            openMatch()
+            return
+        }
+        guard destinations.indices.contains(index + offset) else { return }
+        open(destinations[index + offset])
+    }
+
+    /// The rows to tint. Choosing a pane tints everything that matched in it, and a row that
+    /// isn't showing passes its tint to the row that brings it back.
+    @MainActor
+    func highlights(cursorRows: CursorRows) -> [SettingsDestination] {
+        guard let match else { return [] }
+        var targets = [match]
+        if case .pane(let pane) = match {
+            targets = SettingsSearch.results(for: searchText).first { $0.pane == pane }?.matches.map(\.destination) ?? []
+        }
+        return targets.map { target in cursorRows.hidden(target).map { .item($0.substitute) } ?? target }
+    }
+
+    @MainActor
+    private var destinations: [SettingsDestination] {
+        SettingsSearch.results(for: searchText).flatMap(\.destinations)
+    }
 }
 
 /// Debug builds name their branch, commit, and build date at the bottom of the sidebar, where
@@ -111,6 +191,9 @@ private struct BuildIdentityFooter: ViewModifier {
 struct SettingsView: View {
     @Bindable var navigation: SettingsNavigation
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var searchFocusRequests = 0
+    @State private var cursorRows = CursorRows.current
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
@@ -122,47 +205,47 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            List(selection: $navigation.selection) {
-                ForEach(SettingsPane.allCases) { pane in
-                    Label {
-                        Text(pane.title)
-                    } icon: {
-                        IconTile(symbol: pane.symbol, color: pane.color)
-                    }
-                    .tag(pane)
-                }
-            }
+            SettingsSidebarList(navigation: navigation, cursorRows: cursorRows)
             .settingsScrollEdgeEffect()
             .navigationSplitViewColumnWidth(min: 220, ideal: 240)
             .modifier(BuildIdentityFooter(identity: BuildIdentity.current))
             .safeAreaInset(edge: .top) {
-                HStack(spacing: 10) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable()
-                        .frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Annotate")
-                            .font(.headline)
-                        Text("Version \(appVersion)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                VStack(spacing: 10) {
+                    HStack(spacing: 10) {
+                        Image(nsImage: NSApp.applicationIconImage)
+                            .resizable()
+                            .frame(width: 44, height: 44)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Annotate")
+                                .font(.headline)
+                            Text("Version \(appVersion)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    SettingsSearchField(
+                        text: navigation.searchText,
+                        focusRequests: searchFocusRequests,
+                        onChange: { navigation.search(for: $0) },
+                        onCommand: { command in
+                            switch command {
+                            case .open: navigation.openMatch()
+                            case .next: navigation.moveMatch(by: 1)
+                            case .previous: navigation.moveMatch(by: -1)
+                            }
+                        }
+                    )
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
             }
         } detail: {
-            Group {
-                switch navigation.selection ?? .general {
-                case .general: GeneralSettingsView()
-                case .tools: ToolsSettingsView { navigation.selection = .capture }
-                case .board: BoardSettingsView()
-                case .cursor: CursorSettingsView()
-                case .capture: CaptureSettingsView(navigation: navigation)
-                case .shortcuts: ShortcutsSettingsView()
-                }
+            ScrollViewReader { proxy in
+                detail
+                    .task(id: navigation.jumps) { await scrollToMatch(proxy) }
             }
+            .environment(\.settingsHighlights, Set(navigation.highlights(cursorRows: cursorRows)))
             .frame(minWidth: 480)
             // The window's transparent unified toolbar reserves a tall top
             // safe area that the detail column leaves empty. Collapse it so
@@ -172,6 +255,114 @@ struct SettingsView: View {
             .ignoresSafeArea(.container, edges: columnVisibility == .detailOnly ? [] : .top)
         }
         .frame(minWidth: 780, minHeight: 580)
+        .background { findShortcut }
+        .onReceive(NotificationCenter.default.publisher(for: .cursorHighlightStateChanged)) { _ in
+            cursorRows = .current
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .shortcutsDidChange)) { _ in
+            cursorRows = .current
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch navigation.selection ?? .general {
+        case .general: GeneralSettingsView()
+        case .tools: ToolsSettingsView { navigation.show(.capture) }
+        case .board: BoardSettingsView()
+        case .cursor: CursorSettingsView()
+        case .capture: CaptureSettingsView(navigation: navigation)
+        case .shortcuts: ShortcutsSettingsView()
+        }
+    }
+
+    /// Command+F. The field is in the sidebar, so a hidden sidebar comes back first.
+    private var findShortcut: some View {
+        Button("Search Settings") {
+            columnVisibility = .all
+            searchFocusRequests += 1
+        }
+        .keyboardShortcut("f")
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
+    private func scrollToMatch(_ proxy: ScrollViewProxy) async {
+        guard let target = navigation.highlights(cursorRows: cursorRows).first else { return }
+        // A pane that is only now opening has no rows to scroll to until it lays out.
+        try? await Task.sleep(for: .milliseconds(50))
+        guard !Task.isCancelled else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            proxy.scrollTo(target, anchor: .center)
+        }
     }
 }
 
+
+/// The sidebar's panes, or while searching, each matching pane with its matches under it.
+private struct SettingsSidebarList: View {
+    let navigation: SettingsNavigation
+    let cursorRows: CursorRows
+
+    private var isSearching: Bool { !SettingsSearch.isBlank(navigation.searchText) }
+
+    /// The pane, or while searching, the chosen result. A filtered-out row clears the list's
+    /// selection, which must not change the open pane.
+    private var selection: Binding<SettingsDestination?> {
+        Binding {
+            isSearching ? navigation.match : .pane(navigation.selection ?? .general)
+        } set: { destination in
+            guard let destination else { return }
+            if isSearching {
+                navigation.open(destination)
+            } else {
+                navigation.selection = destination.pane
+            }
+        }
+    }
+
+    var body: some View {
+        let results = SettingsSearch.results(for: navigation.searchText)
+        List(selection: selection) {
+            ForEach(results, id: \.pane) { result in
+                Label {
+                    Text(result.pane.title)
+                } icon: {
+                    IconTile(symbol: result.pane.symbol, color: result.pane.color)
+                }
+                .tag(SettingsDestination.pane(result.pane))
+
+                ForEach(result.matches, id: \.destination) { match in
+                    SettingsMatchRow(match: match, hint: cursorRows.hidden(match.destination)?.hint)
+                        .tag(match.destination)
+                }
+            }
+        }
+        .overlay {
+            if results.isEmpty {
+                ContentUnavailableView.search(text: navigation.searchText)
+            }
+        }
+        .onExitCommand { navigation.search(for: "") }
+    }
+}
+
+/// One matching section or setting, lined up with the pane's title above it.
+private struct SettingsMatchRow: View {
+    let match: SettingsSearch.Match
+    /// What to change first when the setting isn't showing.
+    let hint: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(match.title)
+                .lineLimit(2)
+            if let caption = hint ?? match.context {
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.leading, 30)
+        .accessibilityElement(children: .combine)
+    }
+}

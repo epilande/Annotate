@@ -24,7 +24,7 @@ struct PaletteSettingsSection: View {
                 Button {
                     showResetConfirmation = true
                 } label: {
-                    Label("Reset All", systemImage: "arrow.counterclockwise")
+                    Label(SettingsItem.resetColors.title, systemImage: "arrow.counterclockwise")
                 }
                 .glassButtonStyle()
                 .disabled(palette.editedColors.isEmpty)
@@ -37,13 +37,9 @@ struct PaletteSettingsSection: View {
                     Text("This gives all ten colors their defaults back. This action cannot be undone.")
                 }
             }
+            .settingsRow(.resetColors)
         } header: {
-            SettingsHeader(
-                icon: "paintpalette",
-                color: .pink,
-                title: "Color Palette",
-                subtitle: "Click a color to edit it. The toolbar, color picker, and shortcuts follow."
-            )
+            SettingsHeader(.colorPalette)
         }
     }
 }

@@ -42,7 +42,7 @@ final class SettingsWindowManager {
             navigation = SettingsNavigation()
         }
         if let pane {
-            navigation.selection = pane
+            navigation.show(pane)
         }
         if requestingScreenRecording {
             navigation.requestsScreenRecording = true
