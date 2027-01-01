@@ -458,6 +458,26 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(spoken.count, 2, "Clearing the search says nothing")
     }
 
+    func testChoosingAResultOrClosingSettingsDropsTheCount() {
+        var spoken: [String] = []
+        let navigation = SettingsNavigation()
+        navigation.announce = { spoken.append($0) }
+        navigation.resultCountDelay = .milliseconds(20)
+        navigation.search(for: "dim")
+        navigation.open(.item(.dimBackground), cursorRows: plainRows)
+        wait(for: 0.1)
+        XCTAssertEqual(spoken, [], "The sidebar reads a clicked row itself")
+
+        SettingsWindowManager.shared.show()
+        let open = SettingsWindowManager.shared.navigation
+        open.announce = { spoken.append($0) }
+        open.resultCountDelay = .milliseconds(20)
+        open.search(for: "dim")
+        SettingsWindowManager.shared.settingsWindow?.close()
+        wait(for: 0.1)
+        XCTAssertEqual(spoken, [])
+    }
+
     func testTheFieldsKeysAnnounceTheChosenResultInsteadOfTheCount() throws {
         let navigation = SettingsNavigation()
         var spoken: [String] = []

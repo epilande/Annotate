@@ -158,7 +158,6 @@ final class SettingsNavigation {
     @MainActor
     private func announceMatch(cursorRows: CursorRows) {
         guard let match else { return }
-        resultCountAnnouncement?.cancel()
         if case .pane(let pane) = match {
             announce(pane.title)
         } else if let row = results.flatMap(\.matches).first(where: { $0.destination == match }) {
@@ -170,6 +169,8 @@ final class SettingsNavigation {
     /// another pane: Dimming Shortcut Shows Spotlight needs a shortcut from the Shortcuts pane.
     @MainActor
     func open(_ destination: SettingsDestination, cursorRows: CursorRows? = nil) {
+        // Clicking a result right after typing must not be talked over.
+        resultCountAnnouncement?.cancel()
         let cursorRows = cursorRows ?? .current
         selection = (cursorRows.hidden(destination)?.substitute ?? destination).pane
         match = destination
