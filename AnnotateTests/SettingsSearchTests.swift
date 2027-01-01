@@ -146,18 +146,18 @@ final class SettingsSearchTests: XCTestCase {
     private func source(of pane: SettingsPane) throws -> String {
         let folder = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Annotate")
-        return try XCTUnwrap(Self.paneFiles[pane]).map { name in
-            guard let text = try? String(contentsOf: folder.appendingPathComponent("\(name).swift"), encoding: .utf8)
-            else { throw XCTSkip("The sources aren't readable from this test run") }
-            return text
+        guard FileManager.default.isReadableFile(atPath: #filePath) else {
+            throw XCTSkip("The sources aren't readable from this test run")
         }
+        return try XCTUnwrap(Self.paneFiles[pane])
+            .map { try String(contentsOf: folder.appendingPathComponent("\($0).swift"), encoding: .utf8) }
         .joined(separator: "\n")
     }
 
     /// A control titled with its own text would show a setting the search can't find.
     func testEveryControlInThePanesTakesItsTitleFromTheCatalog() throws {
         let control = try Regex(#"\b(Toggle|Picker|LabeledContent|SettingsSliderRow|Stepper|TextField|ColorPicker|DatePicker)\s*[({]"#)
-        let marks = [".settingsRow(", ".settingsTarget(", "item: ", "SettingsItem."]
+        let marks = ["SettingsLabel(", ".settingsTarget(", "item: ", "SettingsItem."]
         for pane in SettingsPane.allCases {
             let source = try source(of: pane)
             let starts = source.ranges(of: control).map(\.lowerBound)
@@ -346,7 +346,9 @@ final class SettingsSearchTests: XCTestCase {
         SettingsWindowManager.shared.show()
         let window = try XCTUnwrap(SettingsWindowManager.shared.settingsWindow)
         defer { window.close() }
-        wait(for: 0.2)
+        var deadline = Date().addingTimeInterval(5)
+        while Self.searchField(in: window.contentView) == nil && Date() < deadline { wait(for: 0.05) }
+        wait(for: 0.1)
 
         let field = try XCTUnwrap(Self.searchField(in: window.contentView))
         XCTAssertEqual(field.accessibilityLabel(), "Search settings")
@@ -365,7 +367,7 @@ final class SettingsSearchTests: XCTestCase {
                 isARepeat: false,
                 keyCode: 3))
         XCTAssertTrue(window.performKeyEquivalent(with: event))
-        let deadline = Date().addingTimeInterval(5)
+        deadline = Date().addingTimeInterval(5)
         while field.currentEditor() == nil && Date() < deadline { wait(for: 0.05) }
         XCTAssertNotNil(field.currentEditor())
     }
