@@ -263,6 +263,80 @@ final class SettingsSearchTests: XCTestCase {
             "Clear Area Size points at Spotlight Size while the spotlight is on")
     }
 
+    func testRevealingTheChosenSettingScrollsToIt() {
+        var hidden = allRows
+        hidden.spotlight = false
+        hidden.dimming = false
+        var shown = hidden
+        shown.dimming = true
+        let navigation = SettingsNavigation()
+        navigation.search(for: "clear area size")
+        navigation.open(.item(.clearAreaSize), cursorRows: hidden)
+        XCTAssertEqual(navigation.scrollTarget(cursorRows: hidden), .item(.dimBackground))
+        let jumps = navigation.jumps
+
+        navigation.cursorRowsChanged(from: hidden, to: shown)
+        XCTAssertEqual(navigation.jumps, jumps + 1)
+        XCTAssertEqual(navigation.scrollTarget(cursorRows: shown), .item(.clearAreaSize))
+
+        // A change that leaves the tint where it is must not move the pane.
+        var unrelated = shown
+        unrelated.clickEffect.toggle()
+        navigation.cursorRowsChanged(from: shown, to: unrelated)
+        XCTAssertEqual(navigation.jumps, jumps + 1)
+
+        navigation.search(for: "")
+        navigation.cursorRowsChanged(from: shown, to: hidden)
+        XCTAssertEqual(navigation.jumps, jumps + 1, "Without a chosen result, nothing scrolls")
+    }
+
+    func testTurningASettingOffMovesTheTintWithoutScrolling() {
+        var dimming = allRows
+        dimming.spotlight = false
+        var off = dimming
+        off.dimming = false
+        let navigation = SettingsNavigation()
+        navigation.search(for: "clear area size")
+        navigation.open(.item(.clearAreaSize), cursorRows: dimming)
+        let jumps = navigation.jumps
+
+        navigation.cursorRowsChanged(from: dimming, to: off)
+        XCTAssertEqual(navigation.highlights(cursorRows: off), [.item(.dimBackground)])
+        XCTAssertEqual(navigation.jumps, jumps)
+
+        // Turning the spotlight off brings Clear Area Size back in place of Spotlight Size.
+        navigation.cursorRowsChanged(from: allRows, to: dimming)
+        XCTAssertEqual(navigation.highlights(cursorRows: dimming), [.item(.clearAreaSize)])
+        XCTAssertEqual(navigation.jumps, jumps)
+    }
+
+    func testPickingACursorStyleScrollsToTheSizeItReveals() {
+        var hidden = allRows
+        hidden.style = .outline
+        let navigation = SettingsNavigation()
+        navigation.search(for: "cursor size")
+        navigation.open(.item(.cursorSize), cursorRows: hidden)
+        let jumps = navigation.jumps
+        navigation.cursorRowsChanged(from: hidden, to: allRows)
+        XCTAssertEqual(navigation.jumps, jumps + 1)
+        XCTAssertEqual(navigation.scrollTarget(cursorRows: allRows), .item(.cursorSize))
+    }
+
+    func testRevealingOneOfAPanesMatchesScrollsToThatOne() {
+        var hidden = allRows
+        hidden.clickEffect = false
+        let navigation = SettingsNavigation()
+        navigation.search(for: "radius")
+        navigation.open(.pane(.cursor), cursorRows: hidden)
+        XCTAssertEqual(navigation.scrollTarget(cursorRows: hidden), .item(.cursorSize))
+
+        navigation.cursorRowsChanged(from: hidden, to: allRows)
+        XCTAssertEqual(navigation.scrollTarget(cursorRows: allRows), .item(.clickEffectSize))
+
+        navigation.openMatch(cursorRows: allRows)
+        XCTAssertEqual(navigation.scrollTarget(cursorRows: allRows), .item(.cursorSize), "Return starts from the first")
+    }
+
     func testASettingThatNeedsAShortcutOpensTheShortcutsPane() {
         var rows = allRows
         rows.hasDimmingShortcut = false
@@ -276,6 +350,9 @@ final class SettingsSearchTests: XCTestCase {
 
         // Assigning the shortcut moves the row back to Cursor, one more click away.
         XCTAssertNil(navigation.chosenResult(cursorRows: allRows))
+        let jumps = navigation.jumps
+        navigation.cursorRowsChanged(from: rows, to: allRows)
+        XCTAssertEqual(navigation.jumps, jumps, "The Shortcuts pane stays put")
         navigation.open(.item(.dimmingShortcutShowsSpotlight), cursorRows: allRows)
         XCTAssertEqual(navigation.selection, .cursor)
         XCTAssertEqual(navigation.highlights(cursorRows: allRows), [.item(.dimmingShortcutShowsSpotlight)])

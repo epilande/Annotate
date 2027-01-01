@@ -104,7 +104,9 @@ final class SettingsNavigation {
     private(set) var results = SettingsSearch.everyPane
     /// The search result the user chose, whose rows are tinted.
     private(set) var match: SettingsDestination?
-    /// Counts the times a result was chosen, so choosing one again scrolls back to it.
+    /// The searched row that turning a setting on last brought back, until a result is chosen again.
+    private var revealed: SettingsDestination?
+    /// Counts the times to scroll to `scrollTarget`, so choosing a result again scrolls back to it.
     private(set) var jumps = 0
 
     /// Shows `pane` and ends any search, which could leave it out of the sidebar.
@@ -133,6 +135,20 @@ final class SettingsNavigation {
         let cursorRows = cursorRows ?? .current
         selection = (cursorRows.hidden(destination)?.substitute ?? destination).pane
         match = destination
+        revealed = nil
+        jumps += 1
+    }
+
+    /// Scrolls to a searched row when turning a setting on brings it back, as Dim Background does
+    /// for Clear Area Size. Turning one off never scrolls, so the control just clicked stays put.
+    @MainActor
+    func cursorRowsChanged(from old: CursorRows, to new: CursorRows) {
+        guard new.turnsOnSetting(since: old),
+            let row = targets.first(where: {
+                $0.pane == selection && old.hidden($0) != nil && new.hidden($0) == nil
+            })
+        else { return }
+        revealed = row
         jumps += 1
     }
 
@@ -174,14 +190,23 @@ final class SettingsNavigation {
     /// count.
     @MainActor
     func highlights(cursorRows: CursorRows) -> [SettingsDestination] {
-        guard let match else { return [] }
-        var targets = [match]
-        if case .pane(let pane) = match {
-            targets = results.first { $0.pane == pane }?.matches.map(\.destination) ?? []
-        }
-        return targets
+        targets
             .map { cursorRows.hidden($0)?.substitute ?? $0 }
             .filter { $0.pane == selection }
+    }
+
+    /// The rows the chosen result stands for, showing or not: itself, or a pane's matches.
+    private var targets: [SettingsDestination] {
+        guard let match else { return [] }
+        guard case .pane(let pane) = match else { return [match] }
+        return results.first { $0.pane == pane }?.matches.map(\.destination) ?? []
+    }
+
+    /// The tinted row to scroll to: the one just brought back, or else the first.
+    @MainActor
+    func scrollTarget(cursorRows: CursorRows) -> SettingsDestination? {
+        let highlights = highlights(cursorRows: cursorRows)
+        return highlights.first { $0 == revealed } ?? highlights.first
     }
 
     private var destinations: [SettingsDestination] { results.flatMap(\.destinations) }
@@ -286,10 +311,10 @@ struct SettingsView: View {
         .frame(minWidth: 780, minHeight: 580)
         .background { findShortcut }
         .onReceive(NotificationCenter.default.publisher(for: .cursorHighlightStateChanged)) { _ in
-            cursorRows = .current
+            updateCursorRows()
         }
         .onReceive(NotificationCenter.default.publisher(for: .shortcutsDidChange)) { _ in
-            cursorRows = .current
+            updateCursorRows()
         }
     }
 
@@ -315,11 +340,17 @@ struct SettingsView: View {
         .accessibilityHidden(true)
     }
 
+    private func updateCursorRows() {
+        let rows = CursorRows.current
+        navigation.cursorRowsChanged(from: cursorRows, to: rows)
+        cursorRows = rows
+    }
+
     private func scrollToMatch(_ proxy: ScrollViewProxy) async {
         guard navigation.match != nil else { return }
-        // A pane that is only now opening has no rows to scroll to until it lays out.
+        // A pane or a row that is only now showing can't be scrolled to until it lays out.
         try? await Task.sleep(for: .milliseconds(50))
-        guard !Task.isCancelled, let target = navigation.highlights(cursorRows: cursorRows).first else { return }
+        guard !Task.isCancelled, let target = navigation.scrollTarget(cursorRows: cursorRows) else { return }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
             proxy.scrollTo(target, anchor: .center)
         }

@@ -446,7 +446,7 @@ Access the Settings panel from the menu bar icon or by pressing <kbd>Command</kb
 
 Settings are organized into a sidebar with six panes: **General**, **Tools**, **Board**, **Cursor**, **Capture**, and **Shortcuts**.
 
-To find a setting, type in the search field at the top of the sidebar, or press <kbd>Command</kbd> + <kbd>F</kbd> to jump to it. The sidebar narrows to the panes, sections, and settings that match every word, including common synonyms such as "hotkey" or "radius". Click a result, or use the arrow keys and <kbd>Return</kbd>, to open its pane with the setting scrolled into view and highlighted. If a setting only shows once another one is on, the result says which and highlights that one. <kbd>Esc</kbd> clears the search.
+To find a setting, type in the search field at the top of the sidebar, or press <kbd>Command</kbd> + <kbd>F</kbd> to jump to it. The sidebar narrows to the panes, sections, and settings that match every word, including common synonyms such as "hotkey" or "radius". Click a result, or use the arrow keys and <kbd>Return</kbd>, to open its pane with the setting scrolled into view and highlighted. If a setting only shows once another one is on, the result says which and highlights that one. Turn it on, and the pane scrolls to the setting you searched for. <kbd>Esc</kbd> clears the search.
 
 ### General
 
@@ -530,8 +530,8 @@ Each row can clear its shortcut (Not Set) or restore that row's default; **Reset
 **Toggle Background Dimming** is unassigned by default. Assign a key to use it while annotating. It dims without the spotlight, unless **Dimming Shortcut Shows Spotlight** is on in Cursor settings; turning dimming off never turns the spotlight off. This shortcut does not change click effects or the Dim Automatically preference.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/0dcdd2c2-a26d-4fd4-9860-8f7340554ada">
-  <img width="700" alt="Annotate settings window" src="https://github.com/user-attachments/assets/10958639-d83e-40c6-876b-c975003dec6f" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/fb34037d-3d94-4893-aa8d-b5946ffadcfb">
+  <img width="700" alt="Annotate settings window" src="https://github.com/user-attachments/assets/a8152b88-f437-483a-9866-43669af3a515" />
 </picture>
 
 ## 🔄 Auto-Updates
