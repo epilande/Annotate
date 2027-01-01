@@ -132,12 +132,14 @@ class CursorHighlightWindow: NSPanel {
         }
     }
 
-    /// Takes the mouse while the resize modifiers are held, so the scroll that resizes the circle
-    /// doesn't also scroll the app below. An event monitor could see that scroll but not stop it.
+    /// Takes the mouse while the resize modifiers are held and until the scroll that resized the
+    /// circle stops coasting, so it doesn't also scroll the app below. An event monitor could see
+    /// that scroll but not stop it.
     /// An interactive overlay gets the scroll itself, and may be drawing with Option held.
     private func updateScrollCapture() {
         let manager = CursorHighlightManager.shared
-        let captures = manager.wantsClearAreaScroll
+        // Without the loop nothing would give the mouse back, as on a display the pointer has left.
+        let captures = animationDisplayLink != nil && manager.wantsClearAreaScroll
             && !(screen.map { manager.isOverlayInteractiveOnScreen($0) } ?? false)
         if ignoresMouseEvents == captures {
             ignoresMouseEvents = !captures
@@ -148,6 +150,8 @@ class CursorHighlightWindow: NSPanel {
         if !CursorHighlightManager.shared.resizeClearArea(with: event) {
             super.scrollWheel(with: event)
         }
+        // The app below gets its next scroll as soon as this one is over, not a frame later.
+        updateScrollCapture()
     }
 
     private var displayFrame: NSRect { screen?.frame ?? frame }

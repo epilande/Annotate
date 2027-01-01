@@ -250,6 +250,104 @@ final class ClearAreaTests: XCTestCase {
         XCTAssertNil(window.animationDisplayLink)
     }
 
+    /// A cursor window on the main display with dimming on, the pointer over it, and the three
+    /// keys held until `releaseKeys` is called.
+    private func makeScrollWindow() throws -> (window: CursorHighlightWindow, releaseKeys: () -> Void) {
+        let display = try XCTUnwrap(NSScreen.main).frame
+        manager.pointerLocation = { NSPoint(x: display.midX, y: display.midY) }
+        manager.scrollClock = { [unowned self] in now }
+        manager.pressedMouseButtons = { 0 }
+        var held = ClearAreaScroll.modifiers
+        manager.heldModifiers = { held }
+        let window = CursorHighlightWindow(
+            contentRect: display, styleMask: .borderless, backing: .buffered, defer: false)
+        manager.backgroundDimmingEnabled = true
+        window.startAnimationLoop()
+        window.advanceAnimation()
+        XCTAssertFalse(window.ignoresMouseEvents)
+        return (window, { held = [.option, .command] })
+    }
+
+    func testCursorWindowKeepsTheMouseUntilAResizeStopsCoasting() throws {
+        let (window, releaseKeys) = try makeScrollWindow()
+        defer {
+            window.stopAnimationLoop()
+            window.close()
+        }
+        let rest: NSEvent.ModifierFlags = [.option, .command]
+        window.scrollWheel(with: try scroll(steps: 5, phase: .began))
+        window.scrollWheel(with: try scroll(steps: 0, phase: .ended))
+        window.scrollWheel(with: try scroll(steps: 5, momentumPhase: .begin))
+
+        releaseKeys()
+        for _ in 0..<5 {
+            now += CursorHighlightManager.coastingResizeGap / 2
+            window.advanceAnimation()
+            XCTAssertFalse(window.ignoresMouseEvents, "The app below would get the momentum")
+            window.scrollWheel(with: try scroll(steps: 5, modifiers: rest, momentumPhase: .continuous))
+        }
+        XCTAssertEqual(manager.spotlightSize, 55)
+
+        window.scrollWheel(with: try scroll(steps: 0, modifiers: rest, momentumPhase: .end))
+        XCTAssertTrue(window.ignoresMouseEvents, "The next scroll goes to the app below")
+        window.advanceAnimation()
+        XCTAssertTrue(window.ignoresMouseEvents)
+    }
+
+    func testCursorWindowGivesTheMouseBackWhenAResizeGoesQuiet() throws {
+        let (window, releaseKeys) = try makeScrollWindow()
+        defer {
+            window.stopAnimationLoop()
+            window.close()
+        }
+        window.scrollWheel(with: try scroll(steps: 5, phase: .began))
+        releaseKeys()
+        now += CursorHighlightManager.restingResizeGap * 0.9
+        window.advanceAnimation()
+        XCTAssertFalse(window.ignoresMouseEvents, "Fingers can rest for a moment")
+        window.scrollWheel(with: try scroll(steps: 0, modifiers: .command, phase: .ended))
+        XCTAssertFalse(window.ignoresMouseEvents, "Momentum may still start")
+        now += CursorHighlightManager.coastingResizeGap
+        window.advanceAnimation()
+        XCTAssertTrue(window.ignoresMouseEvents, "No momentum came")
+    }
+
+    func testCursorWindowGivesTheMouseBackToAnotherScrollOrAPress() throws {
+        let (window, releaseKeys) = try makeScrollWindow()
+        defer {
+            window.stopAnimationLoop()
+            window.close()
+        }
+        releaseKeys()
+        window.scrollWheel(with: try scroll(steps: 5, phase: .began))
+        XCTAssertFalse(window.ignoresMouseEvents)
+        window.scrollWheel(with: try scroll(steps: 5, modifiers: [], phase: .began))
+        XCTAssertTrue(window.ignoresMouseEvents, "A new gesture is its own")
+
+        window.scrollWheel(with: try scroll(steps: 5, phase: .began))
+        XCTAssertFalse(window.ignoresMouseEvents)
+        window.scrollWheel(with: try scroll(steps: 5, modifiers: []))
+        XCTAssertTrue(window.ignoresMouseEvents, "A mouse wheel belongs to no gesture")
+
+        window.scrollWheel(with: try scroll(steps: 5, phase: .began))
+        XCTAssertFalse(window.ignoresMouseEvents)
+        manager.pressedMouseButtons = { 1 }
+        window.advanceAnimation()
+        XCTAssertTrue(window.ignoresMouseEvents)
+    }
+
+    func testAScrollNeverTakesTheMouseOnceTheLoopHasStopped() throws {
+        let (window, _) = try makeScrollWindow()
+        defer { window.close() }
+        window.scrollWheel(with: try scroll(steps: 5, phase: .began))
+        XCTAssertFalse(window.ignoresMouseEvents)
+
+        // The pointer went to another display, but the scroll still arrives here.
+        window.stopAnimationLoop()
+        window.scrollWheel(with: try scroll(steps: 5, phase: .changed))
+        XCTAssertTrue(window.ignoresMouseEvents)
+    }
+
     // MARK: - Entrance
 
     func testEntranceNarrowsToExactlyTheSetSize() {
@@ -389,6 +487,31 @@ final class ClearAreaTests: XCTestCase {
         XCTAssertFalse(manager.shouldShowDimming)
         appDelegate.toggleAlwaysOnMode()
         assertNarrowing("Hidden and shown again")
+    }
+
+    func testDimmingLeftOnStartsAroundThePointerAtLaunch() throws {
+        defaults.settings[.backgroundDimmingEnabled] = true
+        manager = makeManager()
+        CursorHighlightManager.shared = manager
+        let screen = try XCTUnwrap(NSScreen.main)
+        let pointer = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
+        manager.pointerLocation = { pointer }
+        let appDelegate = AppDelegate(userDefaults: defaults)
+
+        appDelegate.setupCursorHighlightWindows()
+        defer {
+            appDelegate.cursorHighlightWindows.values.forEach {
+                $0.stopAnimationLoop()
+                $0.close()
+            }
+        }
+
+        // Before any animation frame, as the window first shows.
+        let window = try XCTUnwrap(appDelegate.cursorHighlightWindows[screen])
+        let dimming = try XCTUnwrap(window.highlightView.layer?.sublayers?.first { $0.name == "dimming" })
+        XCTAssertTrue(window.isVisible)
+        XCTAssertGreaterThan(dimming.opacity, 0)
+        XCTAssertEqual(dimming.position, window.convertPoint(fromScreen: pointer))
     }
 
     func testFramesStopDrawingOnceTheEntranceEnds() throws {

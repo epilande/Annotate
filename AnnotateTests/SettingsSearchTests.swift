@@ -427,6 +427,82 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(navigation.selection, .capture)
     }
 
+    // MARK: - VoiceOver
+
+    private let plainRows = CursorRows(
+        style: .none, spotlight: false, dimming: false, clickEffect: false, hasDimmingShortcut: false)
+
+    func testTypingAnnouncesTheNumberOfResultsOnceItPauses() {
+        let navigation = SettingsNavigation()
+        var spoken: [String] = []
+        navigation.announce = { spoken.append($0) }
+        navigation.resultCountDelay = .milliseconds(20)
+        func settle(_ count: Int) {
+            let deadline = Date().addingTimeInterval(5)
+            while spoken.count < count && Date() < deadline { wait(for: 0.01) }
+            wait(for: 0.05)
+        }
+
+        for text in ["d", "di", "dim"] { navigation.search(for: text) }
+        settle(1)
+        let rows = navigation.results.flatMap(\.destinations).count
+        XCTAssertEqual(spoken, ["\(rows) results"])
+
+        navigation.search(for: "zzzz")
+        settle(2)
+        XCTAssertEqual(spoken.last, "No results")
+
+        navigation.search(for: "zzz")
+        navigation.search(for: "")
+        wait(for: 0.1)
+        XCTAssertEqual(spoken.count, 2, "Clearing the search says nothing")
+    }
+
+    func testChoosingAResultOrClosingSettingsDropsTheCount() {
+        var spoken: [String] = []
+        let navigation = SettingsNavigation()
+        navigation.announce = { spoken.append($0) }
+        navigation.resultCountDelay = .milliseconds(20)
+        navigation.search(for: "dim")
+        navigation.open(.item(.dimBackground), cursorRows: plainRows)
+        wait(for: 0.1)
+        XCTAssertEqual(spoken, [], "The sidebar reads a clicked row itself")
+
+        SettingsWindowManager.shared.show()
+        let open = SettingsWindowManager.shared.navigation
+        open.announce = { spoken.append($0) }
+        open.resultCountDelay = .milliseconds(20)
+        open.search(for: "dim")
+        SettingsWindowManager.shared.settingsWindow?.close()
+        wait(for: 0.1)
+        XCTAssertEqual(spoken, [])
+    }
+
+    func testTheFieldsKeysAnnounceTheChosenResultInsteadOfTheCount() throws {
+        let navigation = SettingsNavigation()
+        var spoken: [String] = []
+        navigation.announce = { spoken.append($0) }
+        navigation.resultCountDelay = .milliseconds(20)
+        navigation.search(for: "background dim")
+        XCTAssertEqual(navigation.results.first?.pane, .cursor)
+
+        navigation.moveMatch(by: 1, cursorRows: plainRows)
+        XCTAssertEqual(spoken, ["Cursor"])
+        navigation.moveMatch(by: 1, cursorRows: plainRows)
+        XCTAssertEqual(spoken.last, "Dim Background, Cursor Highlight")
+        navigation.openMatch(cursorRows: plainRows)
+        XCTAssertEqual(spoken.count, 3, "Return says it again")
+        XCTAssertEqual(spoken.last, "Dim Background, Cursor Highlight")
+
+        navigation.search(for: "clear area size")
+        navigation.moveMatch(by: -1, cursorRows: plainRows)
+        XCTAssertEqual(spoken.last, "Clear Area Size, Turn on Dim Background first")
+        navigation.moveMatch(by: 1, cursorRows: plainRows)
+        XCTAssertEqual(spoken.count, 4, "Nothing is past the last result")
+        wait(for: 0.1)
+        XCTAssertEqual(spoken.count, 4)
+    }
+
     // MARK: - Search field
 
     func testEscapeClearsTheFieldAndOtherKeysDriveTheResults() {

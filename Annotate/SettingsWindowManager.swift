@@ -82,6 +82,8 @@ final class SettingsWindowManager {
     fileprivate func windowWillClose() {
         settingsWindow = nil
         windowDelegate = nil
+        // Stops a result count that is about to be announced.
+        navigation.search(for: "")
         let handlers = closeHandlers
         closeHandlers = []
         handlers.forEach { $0() }

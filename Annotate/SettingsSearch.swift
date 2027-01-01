@@ -29,6 +29,12 @@ enum SettingsSearch {
         let title: String
         /// The title of the section a setting is in. Nil for a section itself.
         let context: String?
+
+        /// The line under the title: what to change first when the setting isn't showing, or else
+        /// its section.
+        func caption(cursorRows: CursorRows) -> String? {
+            cursorRows.hidden(destination)?.hint ?? context
+        }
     }
 
     struct Result: Equatable, Sendable {
@@ -199,7 +205,10 @@ private struct SettingsTarget: ViewModifier {
                         .fill(Color.accentColor.opacity(0.22))
                         .padding(.horizontal, -7)
                         .padding(.vertical, -5)
-                        .accessibilityHidden(true)
+                        // VoiceOver finds the row by this, since it can't see the tint.
+                        .accessibilityElement()
+                        .accessibilityLabel("Search match")
+                        .accessibilityAddTraits(.isStaticText)
                 }
             }
             .id(destination)

@@ -485,7 +485,7 @@ To find a setting, type in the search field at the top of the sidebar, or press 
 - **Cursor Style**: Choose how the cursor appears while annotating (None, Outline, Circle, Crosshair).
 - **Cursor Size**: Adjust the size of circle or crosshair cursor indicators (8-24px).
 - **Enable Cursor Spotlight**: Show a visual spotlight following your cursor.
-- **Spotlight Size**: Adjust the size of the cursor spotlight (30-100). To change it without opening Settings, hold <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Command</kbd> and scroll while the spotlight or dimming shows: up grows it, down shrinks it. This works in any app and on the overlay, and the app below doesn't scroll.
+- **Spotlight Size**: Adjust the size of the cursor spotlight (30-100). To change it without opening Settings, hold <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Command</kbd> and scroll while the spotlight or dimming shows: up grows it, down shrinks it. This works in any app and on the overlay, and the app below doesn't scroll. Clicks are held back from the app below while the three keys are down.
 - **Dim Background**: Darken the screen except a clear area around the cursor, with or without the spotlight. Dimming you turn on while the spotlight is off stays on until you turn it off. Dimming you turn on while the spotlight is on turns off with it.
 - **Dimming Amount**: Adjust how dark the background gets (20-90%).
 - **Clear Area Size**: Adjust the size of the clear area while dimming without the spotlight. It is the same setting as Spotlight Size, which sizes both, and the same scroll changes it.
