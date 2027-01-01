@@ -44,8 +44,10 @@ final class ClearAreaTests: XCTestCase {
         phase: CGScrollPhase? = nil, momentumPhase: CGMomentumScrollPhase = .none
     ) throws -> NSEvent {
         try XCTUnwrap(TestEvents.createScrollEvent(
-            deltaY: steps * ClearAreaScroll.pointsPerStep, modifierFlags: modifiers,
-            phase: phase, momentumPhase: momentumPhase))
+            deltaY: steps * ClearAreaScroll.pointsPerStep,
+            modifierFlags: modifiers,
+            phase: phase,
+            momentumPhase: momentumPhase))
     }
 
     // MARK: - Input Mapping
