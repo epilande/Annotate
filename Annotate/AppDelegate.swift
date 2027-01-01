@@ -198,7 +198,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
         let shouldStartInAlwaysOnMode = settings[.alwaysOnMode]
         if shouldStartInAlwaysOnMode {
             DispatchQueue.main.async {
-                self.toggleAlwaysOnMode()
+                // Effects that were showing when Annotate quit don't narrow again at launch.
+                CursorHighlightManager.shared.changeOverlays(playsEntrance: false) {
+                    self.toggleAlwaysOnMode()
+                }
             }
         }
 
@@ -597,7 +600,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     @objc func toggleOverlay() {
         // Always-on mode is incompatible with interactive overlay
         if alwaysOnMode {
-            toggleAlwaysOnMode()
+            leaveAlwaysOn { toggleOverlay() }
+            return
         }
 
         guard let currentScreen = getCurrentScreen(),
@@ -610,6 +614,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
             hideOverlays([overlayWindow])
         } else {
             activateOverlay(overlayWindow, on: currentScreen)
+        }
+    }
+
+    /// Leaves Always-On, then runs `openOverlay`. To the cursor effects that is one step: the
+    /// overlays closing in between doesn't hide them.
+    private func leaveAlwaysOn(andThen openOverlay: () -> Void) {
+        CursorHighlightManager.shared.changeOverlays {
+            toggleAlwaysOnMode()
+            openOverlay()
         }
     }
 
@@ -734,7 +747,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
 
     func switchTool(to tool: ToolType, persist: Bool = true) {
         if alwaysOnMode {
-            toggleAlwaysOnMode()
+            leaveAlwaysOn { switchTool(to: tool, persist: persist) }
+            return
         }
 
         if persist {

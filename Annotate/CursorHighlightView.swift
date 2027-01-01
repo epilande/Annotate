@@ -185,7 +185,7 @@ class CursorHighlightView: NSView {
             let windowPoint = window.convertPoint(fromScreen: globalPosition)
             let localPoint = convert(windowPoint, from: nil)
 
-            let holeSize = manager.spotlightSize * 7.5
+            let holeSize = manager.spotlightSize * manager.dimmingScale * 7.5
             let coverSize = max(bounds.width, bounds.height) * 4
             dimming.path = dimmingPath(holeSize: holeSize, coverSize: coverSize)
             dimming.position = localPoint
@@ -210,7 +210,7 @@ class CursorHighlightView: NSView {
             let windowPoint = window.convertPoint(fromScreen: globalPosition)
             let localPoint = convert(windowPoint, from: nil)
 
-            let size = manager.spotlightSize
+            let size = manager.spotlightSize * manager.spotlightScale
             spotlight.path = spotlightPath(for: size)
 
             // Only update position if changed

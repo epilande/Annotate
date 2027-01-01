@@ -96,6 +96,8 @@ final class CursorHighlightWindowTests: XCTestCase {
         CursorHighlightManager.shared = manager
         manager.isExcludedAppActive = false
         manager.screenshotSelectionDetector = { false }
+        // The entrance would draw frames these tests count. `ClearAreaTests` covers it.
+        manager.reducesMotion = { true }
         let displays = [display, otherDisplay]
         manager.displayFrames = { displays }
         placePointer(at: NSPoint(x: display.midX, y: display.midY))

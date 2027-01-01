@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// A labeled slider row for the settings panes: a title with an optional
-/// live value line, and secondary labels for the range bounds.
+/// subtitle and live value line, and secondary labels for the range bounds.
 struct SettingsSliderRow: View {
     let title: String
+    var subtitle: String?
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double? = nil
@@ -29,6 +30,9 @@ struct SettingsSliderRow: View {
             }
         } label: {
             Text(title)
+            if let subtitle {
+                Text(subtitle)
+            }
             if let valueText {
                 Text(valueText(value))
                     .monospacedDigit()

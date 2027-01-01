@@ -2023,6 +2023,8 @@ class OverlayWindow: NSPanel {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        if CursorHighlightManager.shared.resizeClearArea(with: event) { return }
+
         // Check if Command key is pressed
         let cmdPressed = event.modifierFlags.contains(.command)
         

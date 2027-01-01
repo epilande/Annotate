@@ -81,6 +81,9 @@ class CursorHighlightManager: @unchecked Sendable {
         // Initialize color caches from stored values
         updateEffectColorCache(effectColor)
         updateAnnotationColorCache(annotationColor)
+        // Effects left on last time show at their set size on launch.
+        dimmingEntrance = ClearAreaEntrance(isOn: isDimmingTurnedOn)
+        spotlightEntrance = ClearAreaEntrance(isOn: isSpotlightTurnedOn)
         setupWorkspaceObservers()
     }
 
@@ -170,6 +173,94 @@ class CursorHighlightManager: @unchecked Sendable {
             settings[.spotlightSize] = newValue
             notifyStateChanged()
         }
+    }
+
+    // MARK: - Resizing by Scrolling
+
+    private var clearAreaScroll = ClearAreaScroll()
+    /// Whether the latest trackpad gesture has resized the circle.
+    private var isResizeGesture = false
+
+    /// Reads the held modifier keys each animation frame. Tests replace it.
+    var heldModifiers: @MainActor () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
+    /// Reads the pressed mouse buttons each animation frame. Tests replace it.
+    var pressedMouseButtons: @MainActor () -> Int = { NSEvent.pressedMouseButtons }
+
+    /// Whether there is a circle on screen to resize. A click hides the spotlight only briefly,
+    /// so it doesn't count as gone.
+    var canResizeClearArea: Bool { cursorHighlightAvailable || shouldShowDimming }
+
+    /// Whether the cursor window has to take the scroll wheel from the app below it. Never with
+    /// a mouse button down, which would cut off a drag.
+    var wantsClearAreaScroll: Bool {
+        ClearAreaScroll.matches(heldModifiers()) && canResizeClearArea && pressedMouseButtons() == 0
+    }
+
+    /// Resizes the spotlight and the clear area when `event` is a scroll with the resize modifiers
+    /// held. Returns false for every other scroll, which the caller handles as usual.
+    ///
+    /// The rest of a resize gesture does nothing once a modifier is let go. Otherwise, with Command
+    /// still held, its movement and momentum would change the stroke, font, or counter size.
+    func resizeClearArea(with event: NSEvent) -> Bool {
+        if !event.phase.isDisjoint(with: [.mayBegin, .began]) { isResizeGesture = false }
+        guard ClearAreaScroll.matches(event.modifierFlags), canResizeClearArea else {
+            // A mouse wheel's events have no phase and belong to no gesture.
+            return isResizeGesture && !(event.phase.isEmpty && event.momentumPhase.isEmpty)
+        }
+        // A flick's momentum would carry the size on after the fingers lift.
+        guard event.momentumPhase.isEmpty else { return true }
+        if !event.phase.isEmpty { isResizeGesture = true }
+        let change = clearAreaScroll.change(
+            deltaY: event.scrollingDeltaY,
+            isPrecise: event.hasPreciseScrollingDeltas,
+            startsGesture: event.phase.contains(.began))
+        let size = ClearAreaScroll.resized(spotlightSize, by: change)
+        if size != spotlightSize {
+            spotlightSize = size
+        }
+        return true
+    }
+
+    // MARK: - Entrance Animation
+
+    private var dimmingEntrance = ClearAreaEntrance(isOn: false)
+    private var spotlightEntrance = ClearAreaEntrance(isOn: false)
+
+    /// Times the entrance. Tests replace it to step through one.
+    var entranceClock: @MainActor () -> CFTimeInterval = { CACurrentMediaTime() }
+
+    /// The system's Reduce Motion setting. Tests replace it.
+    var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// How much larger than its set size the clear area is right now, 1 except just after dimming
+    /// turns on.
+    var dimmingScale: CGFloat { dimmingEntrance.scale(at: entranceClock()) }
+    /// The same for the spotlight.
+    var spotlightScale: CGFloat { spotlightEntrance.scale(at: entranceClock()) }
+
+    // These leave out what hides the effects for a moment (a click, an excluded app, the
+    // screenshot selection), so coming back from one doesn't replay the entrance.
+    private var isDimmingTurnedOn: Bool { backgroundDimmingEnabled && overlayGateSatisfied }
+    private var isSpotlightTurnedOn: Bool { cursorHighlightEnabled && overlayGateSatisfied }
+
+    private var isChangingOverlays = false
+
+    /// Runs `change`, which shows or hides overlays, and compares the effects only before and after
+    /// it. Overlays that close and open again within it never hid the effects, so nothing narrows.
+    /// Without `playsEntrance`, effects it does bring up show at their set size right away.
+    func changeOverlays(playsEntrance: Bool = true, _ change: () -> Void) {
+        isChangingOverlays = true
+        change()
+        isChangingOverlays = false
+        updateEntrances(animates: playsEntrance && !reducesMotion())
+        notifyStateChanged()
+    }
+
+    private func updateEntrances(animates: Bool) {
+        guard !isChangingOverlays else { return }
+        let time = entranceClock()
+        dimmingEntrance.update(isOn: isDimmingTurnedOn, animates: animates, at: time)
+        spotlightEntrance.update(isOn: isSpotlightTurnedOn, animates: animates, at: time)
     }
 
     // MARK: - Background Dimming Settings
@@ -354,6 +445,12 @@ class CursorHighlightManager: @unchecked Sendable {
 
     func isOverlayActiveOnScreen(_ screen: NSScreen) -> Bool {
         AppDelegate.shared?.overlayWindows[screen]?.isVisible ?? false
+    }
+
+    /// Whether the overlay on `screen` takes the mouse, which Always-On Mode's doesn't.
+    func isOverlayInteractiveOnScreen(_ screen: NSScreen) -> Bool {
+        guard let overlay = AppDelegate.shared?.overlayWindows[screen] else { return false }
+        return overlay.isVisible && !overlay.ignoresMouseEvents
     }
 
     func shouldShowActiveCursorOnScreen(_ screen: NSScreen) -> Bool {
@@ -546,6 +643,7 @@ class CursorHighlightManager: @unchecked Sendable {
     // MARK: - Notifications
 
     private func notifyStateChanged() {
+        updateEntrances(animates: !reducesMotion())
         NotificationCenter.default.post(name: .cursorHighlightStateChanged, object: nil)
     }
 }

@@ -168,6 +168,7 @@ Fade mode, toolbar visibility, size stepping, Clear All, Capture Screen, and Cap
 | Mouse Backward Button                                 | **Undo**             | Undo the last action (mouse button 3)                                      |
 | Mouse Forward Button                                  | **Redo**             | Redo the last undone action (mouse button 4)                               |
 | <kbd>Command</kbd> + <kbd>Scroll</kbd>                | **Adjust Width**     | Quickly change line width                                                  |
+| <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Command</kbd> + <kbd>Scroll</kbd> | **Resize Clear Area** | Resize the spotlight and the clear area while either shows, in any app |
 | <kbd>[</kbd>                                          | **Decrease Size**    | Step stroke width, text size, or counter size down                         |
 | <kbd>]</kbd>                                          | **Increase Size**    | Step stroke width, text size, or counter size up                           |
 | <kbd>Shift</kbd> (while drawing)                      | **Constrain**        | Lines/Arrows: 45° angles; Pen/Highlighter: straight; Shapes: square/circle |
@@ -482,10 +483,10 @@ Settings are organized into a sidebar with six panes: **General**, **Tools**, **
 - **Cursor Style**: Choose how the cursor appears while annotating (None, Outline, Circle, Crosshair).
 - **Cursor Size**: Adjust the size of circle or crosshair cursor indicators (8-24px).
 - **Enable Cursor Spotlight**: Show a visual spotlight following your cursor.
-- **Spotlight Size**: Adjust the size of the cursor spotlight (30-100).
+- **Spotlight Size**: Adjust the size of the cursor spotlight (30-100). To change it without opening Settings, hold <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Command</kbd> and scroll while the spotlight or dimming shows: up grows it, down shrinks it. This works in any app and on the overlay, and the app below doesn't scroll.
 - **Dim Background**: Darken the screen except a clear area around the cursor, with or without the spotlight. Dimming you turn on while the spotlight is off stays on until you turn it off. Dimming you turn on while the spotlight is on turns off with it.
 - **Dimming Amount**: Adjust how dark the background gets (20-90%).
-- **Clear Area Size**: Adjust the size of the clear area while dimming without the spotlight. It is the same setting as Spotlight Size, which sizes both.
+- **Clear Area Size**: Adjust the size of the clear area while dimming without the spotlight. It is the same setting as Spotlight Size, which sizes both, and the same scroll changes it.
 - **Dim Automatically**: Turn on background dimming whenever the spotlight is enabled.
 - **Dimming Shortcut Shows Spotlight**: Make the Toggle Background Dimming shortcut also enable the spotlight. Shown once that shortcut has a key. Off by default, and on after upgrading from 1.10.0 or earlier with the shortcut already assigned, since it worked that way.
 - **Enable Click Effect**: Show a ripple on click and a highlight while holding.
@@ -493,6 +494,8 @@ Settings are organized into a sidebar with six panes: **General**, **Tools**, **
 - **Effect Color**: Choose the color used for the spotlight and click effects from the default color palette. Editing the palette doesn't change these.
 - **Only Show While Annotating**: Show the spotlight, dimming, and click effects only while the overlay is active.
 - **Hide Cursor Effects In**: Suppress spotlight, dimming, and click effects while one of these apps is focused (e.g. UTM, games, or remote desktop clients).
+
+The spotlight and the clear area start larger and narrow to their size when they turn on. Turn on **Reduce Motion** in System Settings → Accessibility to skip that.
 
 Cursor effects hide while the macOS screenshot selection (<kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>4</kbd> or <kbd>5</kbd>) is on screen, so they stay out of the capture. They still show in screen recordings.
 

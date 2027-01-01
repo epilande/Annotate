@@ -11,6 +11,9 @@ class CursorHighlightWindow: NSPanel {
         var cursorMoveCount: Int
         var showsSpotlight: Bool
         var showsDimming: Bool
+        /// How much larger than their set size they are, 1 except just after they turn on.
+        var spotlightScale: CGFloat
+        var dimmingScale: CGFloat
         /// The ring's size, which grows for a moment after the press, or nil while it is hidden.
         var holdRingSize: CGFloat?
         /// How far the release ring has expanded, or nil once it is gone.
@@ -91,6 +94,8 @@ class CursorHighlightWindow: NSPanel {
     func stopAnimationLoop() {
         animationDisplayLink?.invalidate()
         animationDisplayLink = nil
+        // Nothing is left to notice the modifiers being released.
+        ignoresMouseEvents = true
     }
 
     @objc private func updateAnimation(_: CADisplayLink) {
@@ -115,12 +120,33 @@ class CursorHighlightWindow: NSPanel {
             manager.cleanupExpiredAnimation()
         }
 
-        guard !manager.needsAnimationLoop(onDisplayFrame: displayFrame) else { return }
+        guard !manager.needsAnimationLoop(onDisplayFrame: displayFrame) else {
+            updateScrollCapture()
+            return
+        }
         stopAnimationLoop()
         if manager.needsAnimationLoop {
             // The pointer went to another display, maybe with no mouse event to start that
             // display's loop, so hand the loop over.
             NotificationCenter.default.post(name: .cursorHighlightNeedsUpdate, object: nil)
+        }
+    }
+
+    /// Takes the mouse while the resize modifiers are held, so the scroll that resizes the circle
+    /// doesn't also scroll the app below. An event monitor could see that scroll but not stop it.
+    /// An interactive overlay gets the scroll itself, and may be drawing with Option held.
+    private func updateScrollCapture() {
+        let manager = CursorHighlightManager.shared
+        let captures = manager.wantsClearAreaScroll
+            && !(screen.map { manager.isOverlayInteractiveOnScreen($0) } ?? false)
+        if ignoresMouseEvents == captures {
+            ignoresMouseEvents = !captures
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if !CursorHighlightManager.shared.resizeClearArea(with: event) {
+            super.scrollWheel(with: event)
         }
     }
 
@@ -132,6 +158,8 @@ class CursorHighlightWindow: NSPanel {
             cursorMoveCount: manager.cursorMoveCount,
             showsSpotlight: manager.shouldShowCursorHighlight,
             showsDimming: manager.shouldShowDimming,
+            spotlightScale: manager.spotlightScale,
+            dimmingScale: manager.dimmingScale,
             holdRingSize: manager.shouldShowRing ? manager.currentHoldRingSize : nil,
             releaseProgress: release?.progress(),
             showsActiveCursor: screen.map { manager.shouldShowActiveCursorOnScreen($0) } ?? false
@@ -147,10 +175,12 @@ class CursorHighlightWindow: NSPanel {
             return
         }
         let moved = frame.cursorMoveCount != last.cursorMoveCount
-        if frame.showsSpotlight != last.showsSpotlight || (moved && frame.showsSpotlight) {
+        let spotlightChanged = moved || frame.spotlightScale != last.spotlightScale
+        if frame.showsSpotlight != last.showsSpotlight || (spotlightChanged && frame.showsSpotlight) {
             highlightView.updateSpotlightPosition()
         }
-        if frame.showsDimming != last.showsDimming || (moved && frame.showsDimming) {
+        let dimmingChanged = moved || frame.dimmingScale != last.dimmingScale
+        if frame.showsDimming != last.showsDimming || (dimmingChanged && frame.showsDimming) {
             highlightView.updateDimming()
         }
         if frame.holdRingSize != last.holdRingSize || (moved && frame.holdRingSize != nil) {
