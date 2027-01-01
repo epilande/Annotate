@@ -6,6 +6,22 @@
         <description>Annotate App Updates</description>
         <language>en</language>
         <item>
+            <title>Version v1.11.0</title>
+            <link>https://github.com/epilande/Annotate/releases/tag/v1.11.0</link>
+            <description><![CDATA[
+<h1>Annotate v1.11.0</h1>
+
+<p>See the <a href="https://github.com/epilande/Annotate/releases/tag/v1.11.0">full changelog</a> for details.</p>
+            ]]></description>
+            <pubDate>Fri, 01 Jan 2027 23:57:33 +0000</pubDate>
+            <enclosure url="https://github.com/epilande/Annotate/releases/download/v1.11.0/Annotate-1.11.0.zip"
+                       sparkle:version="1311"
+                       sparkle:shortVersionString="1.11.0"
+                       sparkle:edSignature="0t0T6SdTOjCu5pEeBn61BK8lUmcTcO0x0B66+IzwJtpKoFBRL2NKEVqtpn8ykUr1Cr3mSuckp4ScDjPx5+R6DA=="
+                       length="3783180"
+                       type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version v1.10.0</title>
             <link>https://github.com/epilande/Annotate/releases/tag/v1.10.0</link>
             <description><![CDATA[
