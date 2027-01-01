@@ -253,14 +253,17 @@ struct CursorSettingsView: View {
     private func spotlightSizeRow(title: String) -> some View {
         SettingsSliderRow(
             title: title,
-            value: $spotlightSize,
-            range: 30...100
-        ) { "\(Int($0))" }
-        .onChange(of: spotlightSize) { _, newValue in
-            Task { @MainActor in
+            subtitle: "Or hold \(ClearAreaScroll.modifierSymbols) and scroll while it shows",
+            value: Binding {
+                spotlightSize
+            } set: { newValue in
+                // Only the slider writes back. An `onChange` would also fire for the sizes
+                // `syncState()` copies while scrolling, and could undo the latest one.
+                spotlightSize = newValue
                 CursorHighlightManager.shared.spotlightSize = CGFloat(newValue)
-            }
-        }
+            },
+            range: Double(spotlightSizeRange.lowerBound)...Double(spotlightSizeRange.upperBound)
+        ) { "\(Int($0))" }
     }
 
     /// Pulls the current manager values into local state so external changes

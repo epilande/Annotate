@@ -1,0 +1,276 @@
+import XCTest
+
+@testable import Annotate
+
+@MainActor
+final class ClearAreaTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var manager: CursorHighlightManager!
+    private var originalManager: CursorHighlightManager!
+
+    override func setUp() {
+        super.setUp()
+        TestWindows.recordOpenWindows()
+        AppDelegate.shared = nil
+        defaults = TestUserDefaults.create()
+        originalManager = CursorHighlightManager.shared
+        manager = makeManager()
+        CursorHighlightManager.shared = manager
+    }
+
+    override func tearDown() {
+        CursorHighlightManager.shared = originalManager
+        manager = nil
+        AppDelegate.shared = nil
+        TestUserDefaults.removeSuite()
+        assertNoLeakedWindows()
+        super.tearDown()
+    }
+
+    private func makeManager(reducesMotion: Bool = false) -> CursorHighlightManager {
+        let manager = CursorHighlightManager(userDefaults: defaults)
+        manager.isExcludedAppActive = false
+        manager.screenshotSelectionDetector = { false }
+        manager.reducesMotion = { reducesMotion }
+        return manager
+    }
+
+    /// Trackpad points that change the size by `steps`.
+    private func scroll(
+        steps: CGFloat, modifiers: NSEvent.ModifierFlags = ClearAreaScroll.modifiers
+    ) throws -> NSEvent {
+        try XCTUnwrap(TestEvents.createScrollEvent(
+            deltaY: steps * ClearAreaScroll.pointsPerStep, modifierFlags: modifiers))
+    }
+
+    // MARK: - Input Mapping
+
+    func testOnlyAllThreeModifiersMatch() {
+        XCTAssertTrue(ClearAreaScroll.matches([.control, .option, .command]))
+        XCTAssertTrue(ClearAreaScroll.matches([.control, .option, .command, .capsLock]))
+        let others: [NSEvent.ModifierFlags] = [
+            [], .command, .option, .control, .shift, [.control, .option], [.option, .command],
+            [.control, .command], [.control, .option, .command, .shift],
+        ]
+        for flags in others {
+            XCTAssertFalse(ClearAreaScroll.matches(flags), "\(flags)")
+        }
+    }
+
+    func testWheelNotchesChangeTheSizeByOneStepEach() {
+        var scroll = ClearAreaScroll()
+        XCTAssertEqual(scroll.change(deltaY: 0.1, isPrecise: false), ClearAreaScroll.wheelStep)
+        XCTAssertEqual(scroll.change(deltaY: -8, isPrecise: false), -ClearAreaScroll.wheelStep)
+        XCTAssertEqual(scroll.change(deltaY: 0, isPrecise: false), 0)
+    }
+
+    func testTrackpadMovementAddsUpUntilTheNextGesture() {
+        var scroll = ClearAreaScroll()
+        XCTAssertEqual(scroll.change(deltaY: 6, isPrecise: true), 0)
+        XCTAssertEqual(scroll.change(deltaY: 6, isPrecise: true), 1)
+        XCTAssertEqual(scroll.change(deltaY: -25, isPrecise: true), -2)
+
+        XCTAssertEqual(scroll.change(deltaY: 9, isPrecise: true, startsGesture: true), 0)
+        let fresh = scroll.change(deltaY: 9, isPrecise: true, startsGesture: true)
+        XCTAssertEqual(fresh, 0, "A new gesture starts from nothing")
+    }
+
+    // MARK: - Clamping and Persistence
+
+    func testSizeStaysInTheSliderRange() {
+        XCTAssertEqual(ClearAreaScroll.resized(50, by: 2), 52)
+        XCTAssertEqual(ClearAreaScroll.resized(99, by: 5), 100)
+        XCTAssertEqual(ClearAreaScroll.resized(31, by: -5), 30)
+    }
+
+    func testStoredSizeOutsideTheRangeOnlyMovesTowardIt() {
+        XCTAssertEqual(ClearAreaScroll.resized(140, by: 2), 140)
+        XCTAssertEqual(ClearAreaScroll.resized(140, by: -2), 100)
+        XCTAssertEqual(ClearAreaScroll.resized(10, by: -2), 10)
+        XCTAssertEqual(ClearAreaScroll.resized(10, by: 2), 30)
+        XCTAssertEqual(ClearAreaScroll.resized(140, by: 0), 140)
+    }
+
+    func testScrollingPersistsToTheSizeSetting() throws {
+        manager.backgroundDimmingEnabled = true
+
+        XCTAssertTrue(manager.resizeClearArea(with: try scroll(steps: 5)))
+        XCTAssertEqual(defaults.settings[.spotlightSize], 55)
+        XCTAssertTrue(manager.resizeClearArea(with: try scroll(steps: -60)))
+        XCTAssertEqual(defaults.settings[.spotlightSize], 30)
+        XCTAssertTrue(manager.resizeClearArea(with: try scroll(steps: 90)))
+        XCTAssertEqual(defaults.settings[.spotlightSize], 100)
+        XCTAssertEqual(makeManager().spotlightSize, 100)
+    }
+
+    func testScrollDoesNothingWithBothEffectsOffOrOtherModifiers() throws {
+        XCTAssertFalse(manager.resizeClearArea(with: try scroll(steps: 5)))
+
+        manager.cursorHighlightEnabled = true
+        XCTAssertFalse(manager.resizeClearArea(with: try scroll(steps: 5, modifiers: [])))
+        XCTAssertFalse(manager.resizeClearArea(with: try scroll(steps: 5, modifiers: .command)))
+        XCTAssertFalse(defaults.settings.hasValue(for: .spotlightSize))
+
+        XCTAssertTrue(manager.resizeClearArea(with: try scroll(steps: 5)))
+        XCTAssertEqual(manager.spotlightSize, 55)
+    }
+
+    func testOverlayScrollResizesWithoutChangingTheStrokeWidth() throws {
+        let window = OverlayWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false)
+        defer { window.close() }
+        window.overlayView.pickerUserDefaultsOverride = defaults
+        window.overlayView.currentTool = .pen
+        window.overlayView.currentLineWidth = 3
+        manager.backgroundDimmingEnabled = true
+
+        window.scrollWheel(with: try scroll(steps: 5))
+        XCTAssertEqual(manager.spotlightSize, 55)
+        XCTAssertEqual(window.overlayView.currentLineWidth, 3)
+
+        window.scrollWheel(with: try scroll(steps: 5, modifiers: .command))
+        XCTAssertEqual(manager.spotlightSize, 55)
+        XCTAssertEqual(window.overlayView.currentLineWidth, 3.25)
+    }
+
+    // MARK: - Taking the Scroll From the App Below
+
+    func testCursorWindowTakesTheMouseOnlyWhileTheModifiersAreHeld() throws {
+        let display = try XCTUnwrap(NSScreen.main).frame
+        manager.pointerLocation = { NSPoint(x: display.midX, y: display.midY) }
+        var held: NSEvent.ModifierFlags = []
+        var buttons = 0
+        manager.heldModifiers = { held }
+        manager.pressedMouseButtons = { buttons }
+        let window = CursorHighlightWindow(
+            contentRect: display, styleMask: .borderless, backing: .buffered, defer: false)
+        defer {
+            window.stopAnimationLoop()
+            window.close()
+        }
+        manager.backgroundDimmingEnabled = true
+        window.startAnimationLoop()
+
+        window.advanceAnimation()
+        XCTAssertTrue(window.ignoresMouseEvents)
+
+        held = ClearAreaScroll.modifiers
+        window.advanceAnimation()
+        XCTAssertFalse(window.ignoresMouseEvents)
+        window.scrollWheel(with: try scroll(steps: 5))
+        XCTAssertEqual(manager.spotlightSize, 55)
+
+        buttons = 1
+        window.advanceAnimation()
+        XCTAssertTrue(window.ignoresMouseEvents, "A drag in the app below keeps the mouse")
+        buttons = 0
+
+        window.advanceAnimation()
+        XCTAssertFalse(window.ignoresMouseEvents)
+        held = []
+        window.advanceAnimation()
+        XCTAssertTrue(window.ignoresMouseEvents)
+
+        held = ClearAreaScroll.modifiers
+        window.advanceAnimation()
+        manager.backgroundDimmingEnabled = false
+        window.updateVisibility()
+        XCTAssertTrue(window.ignoresMouseEvents, "Turning dimming off gives the mouse back")
+        XCTAssertFalse(window.isVisible)
+        XCTAssertNil(window.animationDisplayLink)
+    }
+
+    // MARK: - Entrance
+
+    func testEntranceNarrowsToExactlyTheSetSize() {
+        var entrance = ClearAreaEntrance(isOn: false)
+        entrance.update(isOn: true, animates: true, at: 10)
+
+        XCTAssertEqual(entrance.scale(at: 10), ClearAreaEntrance.startScale)
+        let early = entrance.scale(at: 10.05)
+        let late = entrance.scale(at: 10.2)
+        XCTAssertLessThan(early, ClearAreaEntrance.startScale)
+        XCTAssertLessThan(late, early)
+        XCTAssertGreaterThan(late, 1)
+        XCTAssertEqual(entrance.scale(at: 10 + ClearAreaEntrance.duration), 1)
+
+        entrance.update(isOn: true, animates: true, at: 20)
+        XCTAssertEqual(entrance.scale(at: 20), 1, "Staying on doesn't replay it")
+        entrance.update(isOn: false, animates: true, at: 21)
+        entrance.update(isOn: true, animates: true, at: 22)
+        XCTAssertEqual(entrance.scale(at: 22), ClearAreaEntrance.startScale)
+    }
+
+    func testEachEffectNarrowsWhenItTurnsOn() {
+        manager.backgroundDimmingEnabled = true
+        XCTAssertGreaterThan(manager.dimmingScale, 1)
+        XCTAssertEqual(manager.spotlightScale, 1)
+
+        wait(for: ClearAreaEntrance.duration + 0.05)
+        manager.cursorHighlightEnabled = true
+        XCTAssertGreaterThan(manager.spotlightScale, 1)
+        XCTAssertEqual(manager.dimmingScale, 1, "Dimming was already on")
+    }
+
+    func testReduceMotionSkipsTheEntrance() {
+        manager.reducesMotion = { true }
+        manager.backgroundDimmingEnabled = true
+        manager.cursorHighlightEnabled = true
+        XCTAssertEqual(manager.dimmingScale, 1)
+        XCTAssertEqual(manager.spotlightScale, 1)
+    }
+
+    func testEffectsLeftOnLastTimeDoNotNarrowOnLaunch() {
+        manager.backgroundDimmingEnabled = true
+        manager.cursorHighlightEnabled = true
+
+        let relaunched = makeManager()
+        relaunched.overlayVisibilityChanged()
+        XCTAssertEqual(relaunched.dimmingScale, 1)
+        XCTAssertEqual(relaunched.spotlightScale, 1)
+    }
+
+    func testEntranceDoesNotReplayAfterAnExcludedAppOrMovement() {
+        manager.backgroundDimmingEnabled = true
+        wait(for: ClearAreaEntrance.duration + 0.05)
+
+        manager.isExcludedAppActive = true
+        manager.isExcludedAppActive = false
+        manager.cursorPosition = NSPoint(x: 5, y: 5)
+        manager.mouseEventReceived()
+        manager.spotlightSize = 60
+        XCTAssertTrue(manager.shouldShowDimming)
+        XCTAssertEqual(manager.dimmingScale, 1)
+    }
+
+    func testFramesStopDrawingOnceTheEntranceEnds() throws {
+        let display = try XCTUnwrap(NSScreen.main).frame
+        manager.pointerLocation = { NSPoint(x: display.midX, y: display.midY) }
+        manager.heldModifiers = { [] }
+        let window = CursorHighlightWindow(
+            contentRect: display, styleMask: .borderless, backing: .buffered, defer: false)
+        defer {
+            window.stopAnimationLoop()
+            window.close()
+        }
+        let dimming = try XCTUnwrap(
+            window.highlightView.layer?.sublayers?.first { $0.name == "dimming" } as? CAShapeLayer)
+        // Just outside the clear area at its set size.
+        let outside = CGPoint(x: manager.spotlightSize * 7.5 / 2 + 5, y: 0)
+
+        manager.backgroundDimmingEnabled = true
+        window.advanceAnimation()
+        XCTAssertFalse(try XCTUnwrap(dimming.path).contains(outside, using: .evenOdd), "Starts larger")
+
+        wait(for: ClearAreaEntrance.duration + 0.05)
+        window.advanceAnimation()
+        XCTAssertTrue(try XCTUnwrap(dimming.path).contains(outside, using: .evenOdd))
+
+        let drawn = window.drawnFrameCount
+        for _ in 0..<5 { window.advanceAnimation() }
+        XCTAssertEqual(window.drawnFrameCount, drawn)
+    }
+}
