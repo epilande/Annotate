@@ -222,6 +222,13 @@ final class ToolbarPanel: NSPanel {
         return NSPoint(x: location.x, y: primary.frame.maxY - location.y)
     }
 
+    /// The bar is part of the overlay, so the scroll that resizes the clear area works over it too.
+    override func scrollWheel(with event: NSEvent) {
+        if !CursorHighlightManager.shared.resizeClearArea(with: event) {
+            super.scrollWheel(with: event)
+        }
+    }
+
     // MARK: - Attachment
 
     /// True while the bar is part of the overlay's window group, which is also the only state

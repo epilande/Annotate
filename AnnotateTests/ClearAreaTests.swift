@@ -139,6 +139,23 @@ final class ClearAreaTests: XCTestCase {
         XCTAssertEqual(window.overlayView.currentLineWidth, 3.25)
     }
 
+    func testScrollOverTheToolbarResizes() throws {
+        let window = OverlayWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false)
+        let panel = ToolbarPanel(overlay: window, model: window.toolbarModel) { _ in }
+        defer {
+            panel.tearDown()
+            window.close()
+        }
+        manager.backgroundDimmingEnabled = true
+
+        panel.scrollWheel(with: try scroll(steps: 5))
+        XCTAssertEqual(manager.spotlightSize, 55)
+    }
+
     // MARK: - Taking the Scroll From the App Below
 
     func testCursorWindowTakesTheMouseOnlyWhileTheModifiersAreHeld() throws {
