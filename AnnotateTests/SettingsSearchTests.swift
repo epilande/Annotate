@@ -256,9 +256,27 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(navigation.selection, .shortcuts)
         XCTAssertEqual(navigation.highlights(cursorRows: rows), [.shortcut(.toggleBackgroundDimming)])
 
+        XCTAssertEqual(navigation.chosenResult(cursorRows: rows), .item(.dimmingShortcutShowsSpotlight))
+
+        // Assigning the shortcut moves the row back to Cursor, one more click away.
+        XCTAssertNil(navigation.chosenResult(cursorRows: allRows))
+        navigation.open(.item(.dimmingShortcutShowsSpotlight), cursorRows: allRows)
+        XCTAssertEqual(navigation.selection, .cursor)
+        XCTAssertEqual(navigation.highlights(cursorRows: allRows), [.item(.dimmingShortcutShowsSpotlight)])
+
         navigation.open(.pane(.cursor), cursorRows: rows)
         XCTAssertEqual(navigation.selection, .cursor)
         XCTAssertFalse(navigation.highlights(cursorRows: rows).contains { $0.pane != .cursor })
+    }
+
+    func testReturnSkipsAPaneWhoseOnlyMatchIsInAnotherPane() {
+        var rows = allRows
+        rows.hasDimmingShortcut = false
+        let navigation = SettingsNavigation()
+        navigation.search(for: "dimming shortcut")
+        navigation.openMatch(cursorRows: rows)
+        XCTAssertEqual(navigation.match, .item(.dimmingShortcutShowsSpotlight))
+        XCTAssertEqual(navigation.selection, .shortcuts)
     }
 
     func testClearingTheSearchKeepsThePaneAndDropsTheTint() {

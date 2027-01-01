@@ -131,11 +131,17 @@ final class SettingsNavigation {
         jumps += 1
     }
 
-    /// Return in the search field: the chosen result again, or the first one.
+    /// Return in the search field: the chosen result again, or the first one. That is a pane,
+    /// unless everything it matched is brought back from another pane.
     @MainActor
-    func openMatch() {
+    func openMatch(cursorRows: CursorRows? = nil) {
         guard !SettingsSearch.isBlank(searchText), let destination = match ?? destinations.first else { return }
-        open(destination)
+        let cursorRows = cursorRows ?? .current
+        open(destination, cursorRows: cursorRows)
+        if case .pane = destination, let row = results.first(where: { $0.pane == destination.pane })?.matches.first,
+            highlights(cursorRows: cursorRows).isEmpty {
+            open(row.destination, cursorRows: cursorRows)
+        }
     }
 
     /// The arrow keys in the search field. Stops at either end of the results.
@@ -149,6 +155,13 @@ final class SettingsNavigation {
         }
         guard destinations.indices.contains(index + offset) else { return }
         open(destinations[index + offset])
+    }
+
+    /// The result the sidebar shows as chosen. Nil once its row has moved to a pane that isn't
+    /// open, as when the shortcut it needed gets assigned, so clicking it again goes there.
+    @MainActor
+    func chosenResult(cursorRows: CursorRows) -> SettingsDestination? {
+        match.flatMap { (cursorRows.hidden($0)?.substitute ?? $0).pane == selection ? $0 : nil }
     }
 
     /// The rows to tint. Choosing a pane tints everything that matched in it, and a row that
@@ -316,7 +329,7 @@ private struct SettingsSidebarList: View {
     /// selection, which must not change the open pane.
     private var selection: Binding<SettingsDestination?> {
         Binding {
-            isSearching ? navigation.match : .pane(navigation.selection ?? .general)
+            isSearching ? navigation.chosenResult(cursorRows: cursorRows) : .pane(navigation.selection ?? .general)
         } set: { destination in
             guard let destination else { return }
             if isSearching {
