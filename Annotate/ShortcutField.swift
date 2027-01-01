@@ -112,8 +112,8 @@ struct ShortcutField: View {
                 .font(.body)
                 .foregroundStyle(.primary)
                 .frame(minWidth: 100)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
                 .background(
                     RoundedRectangle(cornerRadius: 6)
                         .fill(.quaternary)

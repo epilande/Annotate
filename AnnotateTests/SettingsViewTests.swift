@@ -47,8 +47,8 @@ final class SettingsViewTests: XCTestCase {
         }
     }
 
-    func testPaneHeaderBodyBuilds() {
-        let header = PaneHeader(pane: .general)
+    func testPaneHeaderSectionBodyBuilds() {
+        let header = PaneHeaderSection(pane: .general)
         XCTAssertEqual(header.pane, .general)
         XCTAssertNotNil(header.body)
     }

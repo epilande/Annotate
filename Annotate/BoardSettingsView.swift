@@ -8,9 +8,7 @@ struct BoardSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                PaneHeader(pane: .board)
-            }
+            PaneHeaderSection(pane: .board)
 
             Section {
                 Toggle(isOn: $enableBoard) {
@@ -34,9 +32,7 @@ struct BoardSettingsView: View {
                 SettingsHeader(.board)
             }
         }
-        .formStyle(.grouped)
-        .toggleStyle(.switch)
-        .settingsScrollEdgeEffect()
+        .settingsForm()
         .onAppear {
             syncState()
         }

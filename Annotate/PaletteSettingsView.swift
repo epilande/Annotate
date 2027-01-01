@@ -18,7 +18,7 @@ struct PaletteSettingsSection: View {
             }
             HStack {
                 Text("Annotations you've already drawn keep their colors.")
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {

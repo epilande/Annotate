@@ -40,7 +40,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Secondary line under the pane title in `PaneHeader`.
+    /// Secondary line under the pane title in `PaneHeaderSection`.
     var subtitle: String {
         switch self {
         case .general: "Activation shortcuts and application behavior"
@@ -67,20 +67,25 @@ extension SettingsPane {
     }
 }
 
-/// Bold title and secondary subtitle shown at the top of each settings pane.
-struct PaneHeader: View {
+/// Bold title and secondary subtitle shown at the top of each settings pane. It's the header of
+/// an empty section, so it scrolls with the pane without the filled card a row gets.
+struct PaneHeaderSection: View {
     let pane: SettingsPane
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(pane.title)
-                .font(.system(size: 21, weight: .bold))
-            Text(pane.subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        Section {
+        } header: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(pane.title)
+                    .font(.system(size: 21, weight: .bold))
+                    .foregroundStyle(.primary)
+                Text(pane.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 22)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 4)
     }
 }
 
@@ -198,7 +203,7 @@ private struct BuildIdentityFooter: ViewModifier {
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 18)
                 .padding(.vertical, 10)
             }
         } else {
@@ -245,6 +250,8 @@ struct SettingsView: View {
                             }
                             Spacer()
                         }
+                        // Lines the icon up with the sidebar's icon tiles.
+                        .padding(.horizontal, 4)
                         SettingsSearchField(
                             text: navigation.searchText,
                             focusRequests: searchFocusRequests,
@@ -258,7 +265,8 @@ struct SettingsView: View {
                             }
                         )
                     }
-                    .padding(.horizontal, 14)
+                    // The width of the sidebar's selected row, so the search field matches it.
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 10)
                 }
         } detail: {

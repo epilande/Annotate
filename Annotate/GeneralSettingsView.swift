@@ -37,9 +37,7 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                PaneHeader(pane: .general)
-            }
+            PaneHeaderSection(pane: .general)
 
             Section {
                 LabeledContent {
@@ -191,9 +189,7 @@ struct GeneralSettingsView: View {
                 SettingsHeader(.fadeMode)
             }
         }
-        .formStyle(.grouped)
-        .toggleStyle(.switch)
-        .settingsScrollEdgeEffect()
+        .settingsForm()
     }
 }
 
