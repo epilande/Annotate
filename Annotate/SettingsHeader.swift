@@ -22,23 +22,25 @@ struct IconTile: View {
 /// System Settings style section header: an SF Symbol inside a colored
 /// rounded square, next to a title with a secondary subtitle.
 struct SettingsHeader: View {
-    let icon: String
-    let color: Color
-    let title: String
-    let subtitle: String
+    let section: SettingsSection
+
+    init(_ section: SettingsSection) {
+        self.section = section
+    }
 
     var body: some View {
         HStack(spacing: 8) {
-            IconTile(symbol: icon, color: color, size: 26)
+            IconTile(symbol: section.icon, color: section.color, size: 26)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+                Text(section.title)
                     .font(.headline)
                     .foregroundStyle(.primary)
-                Text(subtitle)
+                Text(section.subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
+        .settingsTarget(.section(section))
     }
 }

@@ -14,15 +14,15 @@ struct BoardSettingsView: View {
 
             Section {
                 Toggle(isOn: $enableBoard) {
-                    Text("Enable Board")
-                    Text("Show whiteboard or blackboard background")
+                    SettingsLabel(.enableBoard)
                 }
                 .onChange(of: enableBoard) { _, _ in
                     BoardManager.shared.isEnabled = enableBoard
                 }
+                .settingsRow(.enableBoard)
 
                 SettingsSliderRow(
-                    title: "Board Opacity",
+                    item: .boardOpacity,
                     value: $boardOpacity,
                     range: 0.1...1.0,
                     boundsText: { "\(Int($0 * 100))%" }
@@ -31,12 +31,7 @@ struct BoardSettingsView: View {
                     BoardManager.shared.opacity = newValue
                 }
             } header: {
-                SettingsHeader(
-                    icon: "rectangle.inset.filled",
-                    color: .indigo,
-                    title: "Board Settings",
-                    subtitle: "Customize board appearance and visibility"
-                )
+                SettingsHeader(.board)
             }
         }
         .formStyle(.grouped)

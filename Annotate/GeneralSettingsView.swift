@@ -45,85 +45,80 @@ struct GeneralSettingsView: View {
                 LabeledContent {
                     GlobalShortcutRecorder(name: .toggleOverlay)
                 } label: {
-                    Text("Activation Shortcut")
-                    Text("Primary keyboard shortcut to activate Annotate")
+                    SettingsLabel(.activationShortcut)
                     Text("Requires modifier keys (⌘, ⌥, ⌃, or ⇧)")
                 }
+                .settingsRow(.activationShortcut)
 
                 LabeledContent {
                     GlobalShortcutRecorder(name: .toggleAlwaysOnMode)
                 } label: {
-                    Text("Always-On Mode")
-                    Text("Keep Annotate active without auto-hide")
+                    SettingsLabel(.alwaysOnMode)
                     Text("Requires modifier keys (⌘, ⌥, ⌃, or ⇧)")
                 }
+                .settingsRow(.alwaysOnMode)
             } header: {
-                SettingsHeader(
-                    icon: "keyboard",
-                    color: .gray,
-                    title: "Keyboard Shortcuts",
-                    subtitle: "Set keyboard shortcuts to activate Annotate and jump to specific modes"
-                )
+                SettingsHeader(.keyboardShortcuts)
             }
 
             Section {
                 Toggle(isOn: $clearDrawingsOnStart) {
-                    Text("Clear Drawings on Toggle")
-                    Text("Clear all drawings when toggling overlay off")
+                    SettingsLabel(.clearDrawingsOnToggle)
                 }
+                .settingsRow(.clearDrawingsOnToggle)
 
                 Toggle(isOn: $hideToolFeedback) {
-                    Text("Hide Tool Feedback")
-                    Text("Disable visual feedback when switching tools")
+                    SettingsLabel(.hideToolFeedback)
                 }
+                .settingsRow(.hideToolFeedback)
 
                 Toggle(isOn: $toolbarVisible) {
-                    Text("Show toolbar")
-                    Text("Display the floating shortcut toolbar on annotation overlays")
+                    SettingsLabel(.showToolbar)
                 }
                 .onChange(of: toolbarVisible) { _, visible in
                     AppDelegate.shared?.setToolbarVisible(visible)
                 }
+                .settingsRow(.showToolbar)
 
                 Toggle(isOn: $toolbarShowsShortcuts) {
-                    Text("Show shortcuts in toolbar")
-                    Text("Label each toolbar button with its keyboard shortcut")
+                    SettingsLabel(.showShortcutsInToolbar)
                 }
                 .disabled(!toolbarVisible)
                 .onChange(of: toolbarShowsShortcuts) { _, _ in
                     AppDelegate.shared?.applyToolbarAppearance()
                 }
+                .settingsRow(.showShortcutsInToolbar)
 
                 Picker(selection: $toolbarLayout) {
                     ForEach(ToolbarLayout.allCases, id: \.self) { layout in
                         Text(layout.displayName).tag(layout)
                     }
                 } label: {
-                    Text("Toolbar Layout")
-                    Text("Run the toolbar along the bottom or down the left edge")
+                    SettingsLabel(.toolbarLayout)
                 }
                 .disabled(!toolbarVisible)
                 .onChange(of: toolbarLayout) { _, _ in
                     AppDelegate.shared?.applyToolbarAppearance()
                 }
+                .settingsRow(.toolbarLayout)
 
                 Toggle(isOn: $soundsEnabled) {
-                    Text("Play sounds")
-                    Text("Play feedback sounds for overlay and clear actions")
+                    SettingsLabel(.playSounds)
                 }
+                .settingsRow(.playSounds)
 
                 Picker(selection: $soundTheme) {
                     ForEach(SoundTheme.allCases) { theme in
                         Text(theme.displayName).tag(theme)
                     }
                 } label: {
-                    Text("Sound Theme")
-                    Text("Chalk, paper, marker, pencil, or typewriter cues")
+                    SettingsLabel(.soundTheme)
                 }
                 .disabled(!soundsEnabled)
                 .onChange(of: soundTheme) { _, _ in
                     SoundPlayer.shared.playOverlayOn()
                 }
+                .settingsRow(.soundTheme)
 
                 Toggle(
                     isOn: Binding(
@@ -131,17 +126,17 @@ struct GeneralSettingsView: View {
                         set: { hideDockIcon = !$0 }
                     )
                 ) {
-                    Text("Show in Dock")
-                    Text("Display Annotate icon in the Dock")
+                    SettingsLabel(.showInDock)
                 }
                 .onChange(of: hideDockIcon) { _, _ in
                     AppDelegate.shared?.updateDockIconVisibility()
                 }
+                .settingsRow(.showInDock)
 
                 Toggle(isOn: $selectAfterPlacingText) {
-                    Text("Switch to Select after placing text")
-                    Text("After committing a label, select it so you can move it right away")
+                    SettingsLabel(.selectAfterPlacingText)
                 }
+                .settingsRow(.selectAfterPlacingText)
 
                 Picker(selection: $defaultToolOption) {
                     Text("Last Used").tag(DefaultToolOption.lastUsed)
@@ -149,21 +144,16 @@ struct GeneralSettingsView: View {
                         Text(tool.displayName).tag(DefaultToolOption.tool(tool))
                     }
                 } label: {
-                    Text("Default Tool")
-                    Text("Tool selected each time the overlay is activated")
+                    SettingsLabel(.defaultTool)
                 }
+                .settingsRow(.defaultTool)
 
                 Toggle(isOn: $urlCommandsEnabled) {
-                    Text("Allow URL commands")
-                    Text("Run \(AnnotateCommand.urlScheme):// links from other apps, scripts, and the browser")
+                    SettingsLabel(.allowURLCommands)
                 }
+                .settingsRow(.allowURLCommands)
             } header: {
-                SettingsHeader(
-                    icon: "macwindow",
-                    color: .blue,
-                    title: "Application",
-                    subtitle: "Configure app launch and display options"
-                )
+                SettingsHeader(.application)
             }
 
             Section {
@@ -181,12 +171,12 @@ struct GeneralSettingsView: View {
                         }
                     )
                 ) {
-                    Text("Fade Mode")
-                    Text("Fade annotations out after the delay. Off keeps them on screen until cleared")
+                    SettingsLabel(.fadeMode)
                 }
+                .settingsRow(.fadeMode)
 
                 SettingsSliderRow(
-                    title: "Fade Delay",
+                    item: .fadeDelay,
                     value: $fadeDelay,
                     range: fadeDelayRange,
                     step: 0.125,
@@ -198,12 +188,7 @@ struct GeneralSettingsView: View {
                     AppDelegate.shared?.applyFadeDelay()
                 }
             } header: {
-                SettingsHeader(
-                    icon: "timer",
-                    color: .purple,
-                    title: "Fade Mode",
-                    subtitle: "Whether annotations fade out, and how long they stay at full opacity first"
-                )
+                SettingsHeader(.fadeMode)
             }
         }
         .formStyle(.grouped)

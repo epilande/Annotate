@@ -73,222 +73,27 @@ struct ShortcutsSettingsView: View {
             }
 
             Section {
-                ShortcutSettingRow(
-                    tool: .pen,
-                    label: "Pen",
-                    description: "Draw freeform pen strokes",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .arrow,
-                    label: "Arrow",
-                    description: "Draw directional arrows",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .line,
-                    label: "Line",
-                    description: "Draw straight lines",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .highlighter,
-                    label: "Highlighter",
-                    description: "Highlight with transparency",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
+                shortcutRows(in: .drawingTools)
             } header: {
-                SettingsHeader(
-                    icon: "pencil.tip",
-                    color: .blue,
-                    title: "Drawing Tools",
-                    subtitle: "Basic drawing and annotation shortcuts"
-                )
+                SettingsHeader(.drawingTools)
             }
 
             Section {
-                ShortcutSettingRow(
-                    tool: .rectangle,
-                    label: "Rectangle",
-                    description: "Draw rectangular shapes",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .circle,
-                    label: "Oval",
-                    description: "Draw oval shapes",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .filledRectangle,
-                    label: ShortcutKey.filledRectangle.displayName,
-                    description: "Draw a filled rectangle in the current color, over everything drawn before it",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .filledCircle,
-                    label: ShortcutKey.filledCircle.displayName,
-                    description: "Draw a filled oval in the current color, over everything drawn before it",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .redact,
-                    label: "Redact",
-                    description: "Hide on-screen content behind a rectangle",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
+                shortcutRows(in: .shapes)
             } header: {
-                SettingsHeader(
-                    icon: "square.on.circle",
-                    color: .green,
-                    title: "Shapes",
-                    subtitle: "Geometric shape shortcuts"
-                )
+                SettingsHeader(.shapes)
             }
 
             Section {
-                ShortcutSettingRow(
-                    tool: .counter,
-                    label: "Counter",
-                    description: "Add numbered counters",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .text,
-                    label: "Text",
-                    description: "Add text annotations",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .select,
-                    label: "Select",
-                    description: "Select and edit annotations",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .eraser,
-                    label: "Eraser",
-                    description: "Remove annotations by dragging",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
+                shortcutRows(in: .advancedTools)
             } header: {
-                SettingsHeader(
-                    icon: "wand.and.stars",
-                    color: .purple,
-                    title: "Advanced Tools",
-                    subtitle: "Additional annotation features"
-                )
+                SettingsHeader(.advancedTools)
             }
 
             Section {
-                ShortcutSettingRow(
-                    tool: .colorPicker,
-                    label: "Color Picker",
-                    description: "Choose annotation color",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ColorShortcutsRow(
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .lineWidthPicker,
-                    label: "Line Width",
-                    description: "Adjust stroke width",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .toggleBoard,
-                    label: "Toggle Board",
-                    description: "Show or hide board background",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .toggleClickEffects,
-                    label: "Toggle Cursor Highlight",
-                    description: "Enable or disable cursor visual feedback",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .toggleBackgroundDimming,
-                    label: "Toggle Background Dimming",
-                    description: "Toggle dimming while annotating",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .toggleFade,
-                    label: ShortcutKey.toggleFade.displayName,
-                    description: "Switch between fade and persist",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .toggleToolbar,
-                    label: ShortcutKey.toggleToolbar.displayName,
-                    description: "Show or hide the floating toolbar",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .decreaseSize,
-                    label: ShortcutKey.decreaseSize.displayName,
-                    description: "Step stroke width, text size, or counter size down",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .increaseSize,
-                    label: ShortcutKey.increaseSize.displayName,
-                    description: "Step stroke width, text size, or counter size up",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .clearAll,
-                    label: ShortcutKey.clearAll.displayName,
-                    description: "Remove every annotation",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .captureScreen,
-                    label: ShortcutKey.captureScreen.displayName,
-                    description: "Save the display with its annotations and copy it",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
-                ShortcutSettingRow(
-                    tool: .captureArea,
-                    label: ShortcutKey.captureArea.displayName,
-                    description: "Drag out part of the display to save and copy",
-                    shortcuts: $shortcuts,
-                    editingShortcut: $editingShortcut
-                )
+                shortcutRows(in: .utilities)
             } header: {
-                SettingsHeader(
-                    icon: "slider.horizontal.3",
-                    color: .orange,
-                    title: "Utilities",
-                    subtitle: "Pickers, sizes, and overlay controls"
-                )
+                SettingsHeader(.utilities)
             }
 
             Section {
@@ -296,12 +101,7 @@ struct ShortcutsSettingsView: View {
                     BuiltInShortcutRow(shortcut: shortcut)
                 }
             } header: {
-                SettingsHeader(
-                    icon: "lock",
-                    color: .gray,
-                    title: "Built-in Shortcuts",
-                    subtitle: "Fixed editing and dismissal keys"
-                )
+                SettingsHeader(.builtInShortcuts)
             }
 
             Section {
@@ -310,10 +110,11 @@ struct ShortcutsSettingsView: View {
                     Button {
                         showResetConfirmation = true
                     } label: {
-                        Label("Reset All to Default", systemImage: "arrow.counterclockwise")
+                        Label(SettingsItem.resetShortcuts.title, systemImage: "arrow.counterclockwise")
                     }
                     .glassButtonStyle()
                 }
+                .settingsRow(.resetShortcuts)
             }
         }
         .formStyle(.grouped)
@@ -332,12 +133,20 @@ struct ShortcutsSettingsView: View {
             Text("This will reset tool and utility shortcuts to their defaults. Defaults used by Activation or Always-On stay Not Set. This action cannot be undone.")
         }
     }
+
+    /// A row for each action in `section`. Utilities also has the Colors row, under Color Picker.
+    private func shortcutRows(in section: SettingsSection) -> some View {
+        ForEach(ShortcutKey.allCases.filter { $0.settingsSection == section }, id: \.self) { tool in
+            ShortcutSettingRow(tool: tool, shortcuts: $shortcuts, editingShortcut: $editingShortcut)
+            if tool == .colorPicker {
+                ColorShortcutsRow(shortcuts: $shortcuts, editingShortcut: $editingShortcut)
+            }
+        }
+    }
 }
 
 struct ShortcutSettingRow: View {
     let tool: ShortcutKey
-    let label: String
-    let description: String
     @Binding var shortcuts: [ShortcutKey: String]
     @Binding var editingShortcut: ShortcutKey?
 
@@ -346,6 +155,7 @@ struct ShortcutSettingRow: View {
     @State private var isHoveringRestore = false
     @State private var showRestoreConflict = false
 
+    private var label: String { tool.displayName }
     private var shortcut: String { shortcuts[tool] ?? tool.defaultBinding.displayValue }
 
     var body: some View {
@@ -418,9 +228,10 @@ struct ShortcutSettingRow: View {
             }
         } label: {
             Text(label)
-            Text(description)
+            Text(tool.settingsDetail)
         }
         .accessibilityElement(children: .contain)
+        .settingsTarget(.shortcut(tool))
     }
 }
 
@@ -437,8 +248,8 @@ struct ColorShortcutsRow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Colors")
-                    Text("Pick a palette color in one keystroke")
+                    Text(SettingsItem.colorShortcuts.title)
+                    Text(SettingsItem.colorShortcuts.detail ?? "")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -476,6 +287,7 @@ struct ColorShortcutsRow: View {
             }
         }
         .accessibilityElement(children: .contain)
+        .settingsRow(.colorShortcuts)
     }
 
     /// What **Use number keys for colors** reports about the digits it left alone, or nil when it
@@ -594,5 +406,6 @@ struct BuiltInShortcutRow: View {
             Text(shortcut.label)
             Text(shortcut.description)
         }
+        .settingsTarget(.builtInShortcut(shortcut.id))
     }
 }

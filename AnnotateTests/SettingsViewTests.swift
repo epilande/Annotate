@@ -84,15 +84,10 @@ final class SettingsViewTests: XCTestCase {
     }
 
     func testSettingsHeaderHoldsIconTitleAndSubtitle() {
-        let header = SettingsHeader(
-            icon: "gearshape",
-            color: .blue,
-            title: "General",
-            subtitle: "General settings"
-        )
-        XCTAssertEqual(header.icon, "gearshape")
-        XCTAssertEqual(header.title, "General")
-        XCTAssertEqual(header.subtitle, "General settings")
+        let header = SettingsHeader(.application)
+        XCTAssertEqual(header.section.icon, "macwindow")
+        XCTAssertEqual(header.section.title, "Application")
+        XCTAssertEqual(header.section.subtitle, "Configure app launch and display options")
         XCTAssertNotNil(header.body)
     }
 

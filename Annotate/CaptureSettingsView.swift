@@ -74,53 +74,41 @@ struct CaptureSettingsView: View {
             }
 
             Section {
-                Picker("After capture", selection: $afterCapture) {
+                Picker(selection: $afterCapture) {
                     ForEach(AfterCapture.allCases, id: \.self) { option in
                         Text(option.title).tag(option)
                     }
+                } label: {
+                    SettingsLabel(.afterCapture)
                 }
                 .accessibilityIdentifier("capture.afterCapture")
+                .settingsRow(.afterCapture)
                 folderRows
                     .disabled(!afterCapture.savesFile)
                 Toggle(isOn: $saveAnnotationData) {
-                    Text("Save annotation data next to screenshots")
-                    Text("Write a JSON file beside each saved PNG with every annotation's position, color, and time")
+                    SettingsLabel(.saveAnnotationData)
                 }
                 .accessibilityIdentifier("capture.saveAnnotationData")
                 .disabled(!afterCapture.savesFile)
+                .settingsRow(.saveAnnotationData)
                 Text(Self.captureSummary(afterCapture))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } header: {
-                SettingsHeader(
-                    icon: "camera.viewfinder",
-                    color: .teal,
-                    title: "Capture",
-                    subtitle: "Save the display or an area with its annotations"
-                )
+                SettingsHeader(.capture)
             }
 
             Section {
                 notificationRow
             } header: {
-                SettingsHeader(
-                    icon: "bell.badge",
-                    color: .orange,
-                    title: "Notifications",
-                    subtitle: "Hear about captures made with the overlay closed"
-                )
+                SettingsHeader(.notifications)
             }
 
             Section {
                 screenRecordingRow
             } header: {
-                SettingsHeader(
-                    icon: "record.circle",
-                    color: .red,
-                    title: "Screen Recording",
-                    subtitle: "Needed to read what is on screen"
-                )
+                SettingsHeader(.screenRecording)
             }
         }
         .formStyle(.grouped)
@@ -137,12 +125,15 @@ struct CaptureSettingsView: View {
     }
 
     @ViewBuilder private var folderRows: some View {
-        LabeledContent("Folder") {
+        LabeledContent {
             Text(Self.displayPath(of: folderState))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
+        } label: {
+            SettingsLabel(.captureFolder)
         }
+        .settingsRow(.captureFolder)
         HStack(spacing: 8) {
             Spacer()
             if folderState != .standard {

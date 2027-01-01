@@ -31,37 +31,38 @@ struct ToolsSettingsView: View {
 
             Section {
                 SettingsSliderRow(
-                    title: "Default Text Size",
+                    item: .defaultTextSize,
                     value: $defaultTextSize,
                     range: minTextSize...maxTextSize,
                     step: 1,
                     valueText: { "\(Int($0)) pt" },
                     boundsText: { "\(Int($0)) pt" }
                 )
-                Toggle("Label background", isOn: $textBackgroundEnabled)
+                Toggle(isOn: $textBackgroundEnabled) {
+                    SettingsLabel(.labelBackground)
+                }
+                .settingsRow(.labelBackground)
             } header: {
-                SettingsHeader(
-                    icon: "textformat.size",
-                    color: .orange,
-                    title: "Text Tool",
-                    subtitle: "Adjust the default font size for text annotations"
-                )
+                SettingsHeader(.textTool)
             }
 
             Section {
                 SettingsSliderRow(
-                    title: "Default Counter Size",
+                    item: .defaultCounterSize,
                     value: $defaultCounterSize,
                     range: minCounterSize...maxCounterSize,
                     step: 1,
                     valueText: { "\(Int($0)) pt" },
                     boundsText: { "\(Int($0)) pt" }
                 )
-                Picker("Style", selection: $counterStyle) {
+                Picker(selection: $counterStyle) {
                     ForEach(CounterStyle.allCases, id: \.self) { style in
                         Text(style.displayName).tag(style)
                     }
+                } label: {
+                    SettingsLabel(.counterStyle)
                 }
+                .settingsRow(.counterStyle)
                 Text(counterStyle == .bordered
                     ? "A circle outlined in the selected color with the number in that color."
                     : "A circle filled with the selected color with a white number, or a black one on light colors.")
@@ -69,20 +70,18 @@ struct ToolsSettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } header: {
-                SettingsHeader(
-                    icon: "number.circle",
-                    color: .green,
-                    title: "Counter Tool",
-                    subtitle: "Adjust the default size and style for counter annotations"
-                )
+                SettingsHeader(.counterTool)
             }
 
             Section {
-                Picker("Style", selection: $redactionStyle) {
+                Picker(selection: $redactionStyle) {
                     ForEach(Self.redactionStyles, id: \.self) { style in
                         Text(style.displayName).tag(style)
                     }
+                } label: {
+                    SettingsLabel(.redactionStyle)
                 }
+                .settingsRow(.redactionStyle)
                 Text("Use Solid for passwords and other secrets. Pixelate and Blur keep the rough shape of the content, which can sometimes be partly recovered.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -91,12 +90,7 @@ struct ToolsSettingsView: View {
                     screenRecordingPointer
                 }
             } header: {
-                SettingsHeader(
-                    icon: "eye.slash",
-                    color: .gray,
-                    title: "Redact Tool",
-                    subtitle: "Choose how redaction rectangles hide what is under them"
-                )
+                SettingsHeader(.redactTool)
             }
         }
         .formStyle(.grouped)
