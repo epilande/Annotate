@@ -141,9 +141,9 @@ final class SettingsSearchTests: XCTestCase {
         .shortcuts: ["ShortcutsSettingsView"],
     ]
 
-    /// A pane's source. Skips when it can't be read, as in Xcode's run inside the app's sandbox.
+    /// A pane's source files. Skips when it can't be read, as in Xcode's run inside the app's sandbox.
     /// CI's `swift test` job can read it.
-    private func source(of pane: SettingsPane) throws -> String {
+    private func sources(of pane: SettingsPane) throws -> [String] {
         let folder = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Annotate")
         guard FileManager.default.isReadableFile(atPath: #filePath) else {
@@ -151,18 +151,18 @@ final class SettingsSearchTests: XCTestCase {
         }
         return try XCTUnwrap(Self.paneFiles[pane])
             .map { try String(contentsOf: folder.appendingPathComponent("\($0).swift"), encoding: .utf8) }
-        .joined(separator: "\n")
     }
 
-    /// A control titled with its own text would show a setting the search can't find.
+    /// A control titled with its own text would show a setting the search can't find. Reads each
+    /// control up to its `.settingsRow(`, so a later row's title can't stand in for its own.
     func testEveryControlInThePanesTakesItsTitleFromTheCatalog() throws {
         let control = try Regex(#"\b(Toggle|Picker|LabeledContent|SettingsSliderRow|Stepper|TextField|ColorPicker|DatePicker)\s*[({]"#)
-        let marks = ["SettingsLabel(", ".settingsTarget(", "item: ", "SettingsItem."]
-        for pane in SettingsPane.allCases {
-            let source = try source(of: pane)
+        let marks = ["SettingsLabel(", ".settingsTarget(", "item: .", "item: item,", "SettingsItem."]
+        for source in try SettingsPane.allCases.flatMap(sources(of:)) {
             let starts = source.ranges(of: control).map(\.lowerBound)
             for (start, end) in zip(starts, starts.dropFirst() + [source.endIndex]) {
-                let text = source[start..<end]
+                let rest = source[start..<end]
+                let text = rest[..<(rest.firstRange(of: ".settingsRow(")?.lowerBound ?? end)]
                 XCTAssertTrue(
                     marks.contains { text.contains($0) },
                     "Name this control with a SettingsItem so the search finds it: \(text.prefix(80))")
@@ -172,7 +172,7 @@ final class SettingsSearchTests: XCTestCase {
 
     func testEveryCatalogEntryIsShownInItsPane() throws {
         for pane in SettingsPane.allCases {
-            let source = try source(of: pane)
+            let source = try sources(of: pane).joined(separator: "\n")
             for item in SettingsItem.allCases where item.pane == pane {
                 XCTAssertTrue(
                     ["settingsRow(.\(item))", "item: .\(item),", "Row(.\(item))"].contains { source.contains($0) },
@@ -208,6 +208,19 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertGreaterThan(hiddenCount, 0)
     }
 
+    func testCursorRowsThatHideWithEverythingOff() {
+        let off = CursorRows(
+            style: .none, spotlight: false, dimming: false, clickEffect: false, hasDimmingShortcut: false)
+        XCTAssertEqual(
+            SettingsItem.allCases.filter { !off.shows($0) },
+            [
+                .cursorSize, .spotlightSize, .dimmingAmount, .clearAreaSize, .dimAutomatically,
+                .dimmingShortcutShowsSpotlight, .clickEffectSize, .effectColor, .onlyShowWhileAnnotating,
+            ])
+        XCTAssertEqual(SettingsSection.allCases.filter { !off.shows($0) }, [.hideEffectsIn])
+        XCTAssertEqual(SettingsItem.allCases.filter { !allRows.shows($0) }, [.clearAreaSize])
+    }
+
     func testOnlyOneSizeRowShowsForTheClearArea() {
         var rows = CursorRows(
             style: .none, spotlight: false, dimming: true, clickEffect: false, hasDimmingShortcut: false)
@@ -241,10 +254,13 @@ final class SettingsSearchTests: XCTestCase {
 
     func testChoosingAPaneTintsEveryMatchInIt() {
         let navigation = SettingsNavigation()
-        navigation.search(for: "opacity board")
-        navigation.openMatch()
-        XCTAssertEqual(navigation.selection, .board)
-        XCTAssertEqual(navigation.highlights(cursorRows: allRows), [.item(.boardOpacity)])
+        navigation.search(for: "radius")
+        navigation.open(.pane(.cursor), cursorRows: allRows)
+        XCTAssertEqual(navigation.selection, .cursor)
+        XCTAssertEqual(
+            navigation.highlights(cursorRows: allRows),
+            [.item(.cursorSize), .item(.spotlightSize), .item(.spotlightSize), .item(.clickEffectSize)],
+            "Clear Area Size points at Spotlight Size while the spotlight is on")
     }
 
     func testASettingThatNeedsAShortcutOpensTheShortcutsPane() {
