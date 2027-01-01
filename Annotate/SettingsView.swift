@@ -109,6 +109,15 @@ final class SettingsNavigation {
     /// Counts the times to scroll to `scrollTarget`, so choosing a result again scrolls back to it.
     private(set) var jumps = 0
 
+    /// Speaks to VoiceOver, which stays on the search field while the results change below it.
+    /// Tests replace it.
+    @ObservationIgnored var announce: @MainActor (String) -> Void = {
+        AppDelegate.shared?.announceForAccessibility($0)
+    }
+    /// How long typing has to pause before the number of results is announced. Tests shorten it.
+    @ObservationIgnored var resultCountDelay: Duration = .milliseconds(700)
+    @ObservationIgnored private var resultCountAnnouncement: Task<Void, Never>?
+
     /// Shows `pane` and ends any search, which could leave it out of the sidebar.
     @MainActor
     func show(_ pane: SettingsPane) {
@@ -125,6 +134,35 @@ final class SettingsNavigation {
         results = SettingsSearch.results(for: text)
         if let match, SettingsSearch.isBlank(text) || !destinations.contains(match) {
             self.match = nil
+        }
+        announceResultCount()
+    }
+
+    /// Announces how many rows the sidebar lists, once typing pauses. A cleared search says nothing.
+    @MainActor
+    private func announceResultCount() {
+        resultCountAnnouncement?.cancel()
+        guard !SettingsSearch.isBlank(searchText) else { return }
+        resultCountAnnouncement = Task { @MainActor [weak self, resultCountDelay] in
+            try? await Task.sleep(for: resultCountDelay)
+            guard !Task.isCancelled, let self else { return }
+            switch destinations.count {
+            case 0: announce("No results")
+            case 1: announce("1 result")
+            case let count: announce("\(count) results")
+            }
+        }
+    }
+
+    /// Announces the result the search field's keys just chose, in the words of its sidebar row.
+    @MainActor
+    private func announceMatch(cursorRows: CursorRows) {
+        guard let match else { return }
+        resultCountAnnouncement?.cancel()
+        if case .pane(let pane) = match {
+            announce(pane.title)
+        } else if let row = results.flatMap(\.matches).first(where: { $0.destination == match }) {
+            announce([row.title, row.caption(cursorRows: cursorRows)].compactMap(\.self).joined(separator: ", "))
         }
     }
 
@@ -163,19 +201,24 @@ final class SettingsNavigation {
             highlights(cursorRows: cursorRows).isEmpty {
             open(row.destination, cursorRows: cursorRows)
         }
+        announceMatch(cursorRows: cursorRows)
     }
 
     /// The arrow keys in the search field. Stops at either end of the results.
     @MainActor
-    func moveMatch(by offset: Int) {
+    func moveMatch(by offset: Int, cursorRows: CursorRows? = nil) {
         guard !SettingsSearch.isBlank(searchText) else { return }
         let destinations = destinations
-        guard let match, let index = destinations.firstIndex(of: match) else {
-            if let end = offset > 0 ? destinations.first : destinations.last { open(end) }
-            return
+        let next: SettingsDestination?
+        if let match, let index = destinations.firstIndex(of: match) {
+            next = destinations.indices.contains(index + offset) ? destinations[index + offset] : nil
+        } else {
+            next = offset > 0 ? destinations.first : destinations.last
         }
-        guard destinations.indices.contains(index + offset) else { return }
-        open(destinations[index + offset])
+        guard let next else { return }
+        let cursorRows = cursorRows ?? .current
+        open(next, cursorRows: cursorRows)
+        announceMatch(cursorRows: cursorRows)
     }
 
     /// The result the sidebar shows as chosen. Nil once its row has moved to a pane that isn't
@@ -390,7 +433,7 @@ private struct SettingsSidebarList: View {
                 .tag(SettingsDestination.pane(result.pane))
 
                 ForEach(result.matches, id: \.destination) { match in
-                    SettingsMatchRow(match: match, hint: cursorRows.hidden(match.destination)?.hint)
+                    SettingsMatchRow(title: match.title, caption: match.caption(cursorRows: cursorRows))
                         .tag(match.destination)
                 }
             }
@@ -406,15 +449,14 @@ private struct SettingsSidebarList: View {
 
 /// One matching section or setting, lined up with the pane's title above it.
 private struct SettingsMatchRow: View {
-    let match: SettingsSearch.Match
-    /// What to change first when the setting isn't showing.
-    let hint: String?
+    let title: String
+    let caption: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(match.title)
+            Text(title)
                 .lineLimit(2)
-            if let caption = hint ?? match.context {
+            if let caption {
                 Text(caption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
