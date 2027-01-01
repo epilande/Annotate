@@ -138,7 +138,8 @@ class CursorHighlightWindow: NSPanel {
     /// An interactive overlay gets the scroll itself, and may be drawing with Option held.
     private func updateScrollCapture() {
         let manager = CursorHighlightManager.shared
-        let captures = manager.wantsClearAreaScroll
+        // Without the loop nothing would give the mouse back, as on a display the pointer has left.
+        let captures = animationDisplayLink != nil && manager.wantsClearAreaScroll
             && !(screen.map { manager.isOverlayInteractiveOnScreen($0) } ?? false)
         if ignoresMouseEvents == captures {
             ignoresMouseEvents = !captures

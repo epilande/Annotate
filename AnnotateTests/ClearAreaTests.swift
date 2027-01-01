@@ -336,6 +336,18 @@ final class ClearAreaTests: XCTestCase {
         XCTAssertTrue(window.ignoresMouseEvents)
     }
 
+    func testAScrollNeverTakesTheMouseOnceTheLoopHasStopped() throws {
+        let (window, _) = try makeScrollWindow()
+        defer { window.close() }
+        window.scrollWheel(with: try scroll(steps: 5, phase: .began))
+        XCTAssertFalse(window.ignoresMouseEvents)
+
+        // The pointer went to another display, but the scroll still arrives here.
+        window.stopAnimationLoop()
+        window.scrollWheel(with: try scroll(steps: 5, phase: .changed))
+        XCTAssertTrue(window.ignoresMouseEvents)
+    }
+
     // MARK: - Entrance
 
     func testEntranceNarrowsToExactlyTheSetSize() {
