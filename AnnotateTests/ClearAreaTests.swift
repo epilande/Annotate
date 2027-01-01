@@ -477,6 +477,31 @@ final class ClearAreaTests: XCTestCase {
         assertNarrowing("Hidden and shown again")
     }
 
+    func testDimmingLeftOnStartsAroundThePointerAtLaunch() throws {
+        defaults.settings[.backgroundDimmingEnabled] = true
+        manager = makeManager()
+        CursorHighlightManager.shared = manager
+        let screen = try XCTUnwrap(NSScreen.main)
+        let pointer = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
+        manager.pointerLocation = { pointer }
+        let appDelegate = AppDelegate(userDefaults: defaults)
+
+        appDelegate.setupCursorHighlightWindows()
+        defer {
+            appDelegate.cursorHighlightWindows.values.forEach {
+                $0.stopAnimationLoop()
+                $0.close()
+            }
+        }
+
+        // Before any animation frame, as the window first shows.
+        let window = try XCTUnwrap(appDelegate.cursorHighlightWindows[screen])
+        let dimming = try XCTUnwrap(window.highlightView.layer?.sublayers?.first { $0.name == "dimming" })
+        XCTAssertTrue(window.isVisible)
+        XCTAssertGreaterThan(dimming.opacity, 0)
+        XCTAssertEqual(dimming.position, window.convertPoint(fromScreen: pointer))
+    }
+
     func testFramesStopDrawingOnceTheEntranceEnds() throws {
         let display = try XCTUnwrap(NSScreen.main).frame
         manager.pointerLocation = { NSPoint(x: display.midX, y: display.midY) }

@@ -1312,6 +1312,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItem
     }
 
     func setupCursorHighlightWindows() {
+        // No mouse event has arrived yet, so without this the first frame of effects left on last
+        // time would be drawn around the corner of the display instead of the pointer.
+        let manager = CursorHighlightManager.shared
+        manager.cursorPosition = manager.pointerLocation()
         for screen in NSScreen.screens {
             let window = createCursorHighlightWindow(for: screen)
             cursorHighlightWindows[screen] = window
