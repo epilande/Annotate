@@ -31,32 +31,32 @@ struct CursorSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                PaneHeader(pane: .cursor)
-            }
+            PaneHeaderSection(pane: .cursor)
 
             Section {
-                LabeledContent {
-                    ActiveCursorPreview(
-                        style: activeCursorStyle,
-                        color: CursorHighlightManager.shared.annotationColor,
-                        size: CGFloat(activeCursorSize)
-                    )
-                } label: {
-                    SettingsLabel(.cursorStyle)
-                }
-                .settingsRow(.cursorStyle)
+                VStack(alignment: .leading, spacing: 10) {
+                    LabeledContent {
+                        ActiveCursorPreview(
+                            style: activeCursorStyle,
+                            color: CursorHighlightManager.shared.annotationColor,
+                            size: CGFloat(activeCursorSize)
+                        )
+                    } label: {
+                        SettingsLabel(.cursorStyle)
+                    }
 
-                Picker(SettingsItem.cursorStyle.title, selection: $activeCursorStyle) {
-                    ForEach(ActiveCursorStyle.allCases, id: \.self) { style in
-                        Text(style.displayName).tag(style)
+                    Picker(SettingsItem.cursorStyle.title, selection: $activeCursorStyle) {
+                        ForEach(ActiveCursorStyle.allCases, id: \.self) { style in
+                            Text(style.displayName).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .onChange(of: activeCursorStyle) { _, newValue in
+                        CursorHighlightManager.shared.activeCursorStyle = newValue
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .onChange(of: activeCursorStyle) { _, newValue in
-                    CursorHighlightManager.shared.activeCursorStyle = newValue
-                }
+                .settingsRow(.cursorStyle)
 
                 if rows.shows(.cursorSize) {
                     SettingsSliderRow(
@@ -197,7 +197,6 @@ struct CursorSettingsView: View {
                         Text("No excluded applications")
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 4)
                     } else {
                         ForEach(excludedAppBundleIDs, id: \.self) { bundleID in
                             ExcludedAppRow(
@@ -214,24 +213,20 @@ struct CursorSettingsView: View {
                             Image(systemName: "plus")
                                 .frame(width: 14, height: 14)
                         }
+                        .glassButtonStyle()
                         .help("Add application to exclusion list")
                         .accessibilityLabel("Add application to exclusion list")
 
                         Spacer()
                     }
-                    .padding(.top, 2)
                 } header: {
                     SettingsHeader(.hideEffectsIn)
                 } footer: {
-                    Text("Useful for virtual machines (such as UTM), games, and remote desktop clients that capture or lock the cursor.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    SettingsFooter("Useful for virtual machines (such as UTM), games, and remote desktop clients that capture or lock the cursor.")
                 }
             }
         }
-        .formStyle(.grouped)
-        .toggleStyle(.switch)
-        .settingsScrollEdgeEffect()
+        .settingsForm()
         .onAppear {
             syncState()
         }
@@ -346,8 +341,6 @@ private struct ExcludedAppRow: View {
             .help("Remove \(appName)")
             .accessibilityLabel("Remove \(appName)")
         }
-        .padding(.vertical, 3)
-        .padding(.horizontal, 6)
     }
 
     /// Resolves the application icon, or returns a generic system placeholder icon if not installed.

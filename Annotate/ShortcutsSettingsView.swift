@@ -68,9 +68,7 @@ struct ShortcutsSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                PaneHeader(pane: .shortcuts)
-            }
+            PaneHeaderSection(pane: .shortcuts)
 
             Section {
                 shortcutRows(in: .drawingTools)
@@ -117,8 +115,7 @@ struct ShortcutsSettingsView: View {
                 .settingsRow(.resetShortcuts)
             }
         }
-        .formStyle(.grouped)
-        .settingsScrollEdgeEffect()
+        .settingsForm()
         .onAppear {
             shortcuts = ShortcutManager.shared.allShortcuts
         }
@@ -250,7 +247,7 @@ struct ColorShortcutsRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(SettingsItem.colorShortcuts.title)
                     Text(SettingsItem.colorShortcuts.detail ?? "")
-                        .font(.callout)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()

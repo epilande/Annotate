@@ -69,9 +69,7 @@ struct CaptureSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                PaneHeader(pane: .capture)
-            }
+            PaneHeaderSection(pane: .capture)
 
             Section {
                 Picker(selection: $afterCapture) {
@@ -91,12 +89,10 @@ struct CaptureSettingsView: View {
                 .accessibilityIdentifier("capture.saveAnnotationData")
                 .disabled(!afterCapture.savesFile)
                 .settingsRow(.saveAnnotationData)
-                Text(Self.captureSummary(afterCapture))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             } header: {
                 SettingsHeader(.capture)
+            } footer: {
+                SettingsFooter(Self.captureSummary(afterCapture))
             }
 
             Section {
@@ -111,8 +107,7 @@ struct CaptureSettingsView: View {
                 SettingsHeader(.screenRecording)
             }
         }
-        .formStyle(.grouped)
-        .settingsScrollEdgeEffect()
+        .settingsForm()
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // The user comes back here after flipping the switch in System Settings.
             hasScreenCaptureAccess = ScreenSampler.shared.refreshScreenCaptureAccess()
@@ -126,23 +121,25 @@ struct CaptureSettingsView: View {
 
     @ViewBuilder private var folderRows: some View {
         LabeledContent {
-            Text(Self.displayPath(of: folderState))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
+            VStack(alignment: .trailing, spacing: 8) {
+                Text(Self.displayPath(of: folderState))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                HStack(spacing: 8) {
+                    if folderState != .standard {
+                        Button("Use Default", action: useDefaultFolder)
+                    }
+                    Button("Choose…", action: chooseFolder)
+                    Button("Show in Finder", action: showFolder)
+                        .disabled(isFolderUnreachable)
+                }
+                .glassButtonStyle()
+            }
         } label: {
             SettingsLabel(.captureFolder)
         }
         .settingsRow(.captureFolder)
-        HStack(spacing: 8) {
-            Spacer()
-            if folderState != .standard {
-                Button("Use Default", action: useDefaultFolder)
-            }
-            Button("Choose…", action: chooseFolder)
-            Button("Show in Finder", action: showFolder)
-                .disabled(isFolderUnreachable)
-        }
         if isFolderUnreachable {
             warning(Self.unreachableFolderMessage)
                 .accessibilityIdentifier("capture.folderUnreachable")
@@ -160,7 +157,7 @@ struct CaptureSettingsView: View {
 
     private func warning(_ message: String) -> some View {
         Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(.footnote)
+            .font(.subheadline)
             .foregroundStyle(.red)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -173,7 +170,6 @@ struct CaptureSettingsView: View {
                 Image(systemName: notificationAccess == .allowed ? "checkmark.circle.fill" : "bell.slash")
                     .foregroundStyle(notificationAccess == .allowed ? Color.green : Color.secondary)
                 Text(notificationAccess == .allowed ? "Notifications allowed" : "Notifications not allowed")
-                    .font(.subheadline)
                 Spacer()
                 switch notificationAccess {
                 case .undetermined:
@@ -189,10 +185,11 @@ struct CaptureSettingsView: View {
                 }
             }
             Text("Each capture sends a notification with a preview. A saved capture's has Show in Finder. The overlay's message shows either way, unless Hide Tool Feedback is on.")
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .glassButtonStyle()
         .accessibilityIdentifier("capture.notifications")
     }
 
@@ -206,7 +203,6 @@ struct CaptureSettingsView: View {
                 Text(hasScreenCaptureAccess
                     ? "Screen Recording permission granted"
                     : "Screen Recording permission not granted")
-                    .font(.subheadline)
                 Spacer()
                 if !hasScreenCaptureAccess {
                     Button("Open System Settings") {
@@ -215,10 +211,11 @@ struct CaptureSettingsView: View {
                 }
             }
             Text("Capture Screen, Capture Area, and the Redact tool's Pixelate and Blur styles read the pixels on screen. Until access is granted, capture works only while a fully opaque board is showing, and redactions use a solid fill. macOS may ask you to relaunch Annotate first.")
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .glassButtonStyle()
         .accessibilityIdentifier("capture.screenRecording")
     }
 

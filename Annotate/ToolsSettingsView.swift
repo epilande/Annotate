@@ -23,9 +23,7 @@ struct ToolsSettingsView: View {
         let minCounterSize = Double(counterFontSizeRange.lowerBound)
         let maxCounterSize = Double(counterFontSizeRange.upperBound)
         Form {
-            Section {
-                PaneHeader(pane: .tools)
-            }
+            PaneHeaderSection(pane: .tools)
 
             PaletteSettingsSection()
 
@@ -63,14 +61,12 @@ struct ToolsSettingsView: View {
                     SettingsLabel(.counterStyle)
                 }
                 .settingsRow(.counterStyle)
-                Text(counterStyle == .bordered
-                    ? "A circle outlined in the selected color with the number in that color."
-                    : "A circle filled with the selected color with a white number, or a black one on light colors.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             } header: {
                 SettingsHeader(.counterTool)
+            } footer: {
+                SettingsFooter(counterStyle == .bordered
+                    ? "A circle outlined in the selected color with the number in that color."
+                    : "A circle filled with the selected color with a white number, or a black one on light colors.")
             }
 
             Section {
@@ -82,19 +78,16 @@ struct ToolsSettingsView: View {
                     SettingsLabel(.redactionStyle)
                 }
                 .settingsRow(.redactionStyle)
-                Text("Use Solid for passwords and other secrets. Pixelate and Blur keep the rough shape of the content, which can sometimes be partly recovered.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if redactionStyle != .solid {
                     screenRecordingPointer
                 }
             } header: {
                 SettingsHeader(.redactTool)
+            } footer: {
+                SettingsFooter("Use Solid for passwords and other secrets. Pixelate and Blur keep the rough shape of the content, which can sometimes be partly recovered.")
             }
         }
-        .formStyle(.grouped)
-        .settingsScrollEdgeEffect()
+        .settingsForm()
         .onChange(of: redactionStyle) { _, style in
             // Ask here, never from the overlay: the system prompt sits below the fullscreen
             // overlay window, so from there the user would never see it.
@@ -108,12 +101,13 @@ struct ToolsSettingsView: View {
     private var screenRecordingPointer: some View {
         HStack(spacing: 6) {
             Text("Pixelate and Blur need Screen Recording access and use a solid fill until it is granted. Check its status in Capture.")
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
             if let showCapturePane {
                 Button("Show Capture Settings", action: showCapturePane)
+                    .glassButtonStyle()
             }
         }
         .accessibilityIdentifier("tools.redact.screenRecording")

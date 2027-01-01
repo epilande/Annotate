@@ -75,6 +75,14 @@ extension View {
         }
     }
 
+    /// The shared look of a settings pane's `Form`: grouped sections, switch toggles, and the
+    /// soft scroll edge.
+    func settingsForm() -> some View {
+        formStyle(.grouped)
+            .toggleStyle(.switch)
+            .settingsScrollEdgeEffect()
+    }
+
     /// Gives an overlay toolbar segment a Liquid Glass background on macOS 26,
     /// falling back to an ultra-thin material with a hairline rim on earlier systems.
     @ViewBuilder
