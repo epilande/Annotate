@@ -216,14 +216,17 @@ class CursorHighlightManager: @unchecked Sendable {
     private var dimmingEntrance = ClearAreaEntrance(isOn: false)
     private var spotlightEntrance = ClearAreaEntrance(isOn: false)
 
+    /// Times the entrance. Tests replace it to step through one.
+    var entranceClock: @MainActor () -> CFTimeInterval = { CACurrentMediaTime() }
+
     /// The system's Reduce Motion setting. Tests replace it.
     var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// How much larger than its set size the clear area is right now, 1 except just after dimming
     /// turns on.
-    var dimmingScale: CGFloat { dimmingEntrance.scale(at: CACurrentMediaTime()) }
+    var dimmingScale: CGFloat { dimmingEntrance.scale(at: entranceClock()) }
     /// The same for the spotlight.
-    var spotlightScale: CGFloat { spotlightEntrance.scale(at: CACurrentMediaTime()) }
+    var spotlightScale: CGFloat { spotlightEntrance.scale(at: entranceClock()) }
 
     // These leave out what hides the effects for a moment (a click, an excluded app, the
     // screenshot selection), so coming back from one doesn't replay the entrance.
@@ -231,7 +234,7 @@ class CursorHighlightManager: @unchecked Sendable {
     private var isSpotlightTurnedOn: Bool { cursorHighlightEnabled && overlayGateSatisfied }
 
     private func updateEntrances() {
-        let time = CACurrentMediaTime()
+        let time = entranceClock()
         let animates = !reducesMotion()
         dimmingEntrance.update(isOn: isDimmingTurnedOn, animates: animates, at: time)
         spotlightEntrance.update(isOn: isSpotlightTurnedOn, animates: animates, at: time)

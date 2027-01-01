@@ -7,6 +7,8 @@ final class ClearAreaTests: XCTestCase {
     private var defaults: UserDefaults!
     private var manager: CursorHighlightManager!
     private var originalManager: CursorHighlightManager!
+    /// The entrance's clock, which only tests move.
+    private var now: CFTimeInterval = 100
 
     override func setUp() {
         super.setUp()
@@ -32,6 +34,7 @@ final class ClearAreaTests: XCTestCase {
         manager.isExcludedAppActive = false
         manager.screenshotSelectionDetector = { false }
         manager.reducesMotion = { reducesMotion }
+        manager.entranceClock = { [unowned self] in now }
         return manager
     }
 
@@ -209,7 +212,7 @@ final class ClearAreaTests: XCTestCase {
         XCTAssertGreaterThan(manager.dimmingScale, 1)
         XCTAssertEqual(manager.spotlightScale, 1)
 
-        wait(for: ClearAreaEntrance.duration + 0.05)
+        now += ClearAreaEntrance.duration
         manager.cursorHighlightEnabled = true
         XCTAssertGreaterThan(manager.spotlightScale, 1)
         XCTAssertEqual(manager.dimmingScale, 1, "Dimming was already on")
@@ -235,7 +238,7 @@ final class ClearAreaTests: XCTestCase {
 
     func testEntranceDoesNotReplayAfterAnExcludedAppOrMovement() {
         manager.backgroundDimmingEnabled = true
-        wait(for: ClearAreaEntrance.duration + 0.05)
+        now += ClearAreaEntrance.duration
 
         manager.isExcludedAppActive = true
         manager.isExcludedAppActive = false
@@ -265,7 +268,7 @@ final class ClearAreaTests: XCTestCase {
         window.advanceAnimation()
         XCTAssertFalse(try XCTUnwrap(dimming.path).contains(outside, using: .evenOdd), "Starts larger")
 
-        wait(for: ClearAreaEntrance.duration + 0.05)
+        now += ClearAreaEntrance.duration
         window.advanceAnimation()
         XCTAssertTrue(try XCTUnwrap(dimming.path).contains(outside, using: .evenOdd))
 
