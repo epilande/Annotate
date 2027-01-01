@@ -290,6 +290,38 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(navigation.jumps, jumps + 1, "Without a chosen result, nothing scrolls")
     }
 
+    func testTurningASettingOffMovesTheTintWithoutScrolling() {
+        var dimming = allRows
+        dimming.spotlight = false
+        var off = dimming
+        off.dimming = false
+        let navigation = SettingsNavigation()
+        navigation.search(for: "clear area size")
+        navigation.open(.item(.clearAreaSize), cursorRows: dimming)
+        let jumps = navigation.jumps
+
+        navigation.cursorRowsChanged(from: dimming, to: off)
+        XCTAssertEqual(navigation.highlights(cursorRows: off), [.item(.dimBackground)])
+        XCTAssertEqual(navigation.jumps, jumps)
+
+        // Turning the spotlight off brings Clear Area Size back in place of Spotlight Size.
+        navigation.cursorRowsChanged(from: allRows, to: dimming)
+        XCTAssertEqual(navigation.highlights(cursorRows: dimming), [.item(.clearAreaSize)])
+        XCTAssertEqual(navigation.jumps, jumps)
+    }
+
+    func testPickingACursorStyleScrollsToTheSizeItReveals() {
+        var hidden = allRows
+        hidden.style = .outline
+        let navigation = SettingsNavigation()
+        navigation.search(for: "cursor size")
+        navigation.open(.item(.cursorSize), cursorRows: hidden)
+        let jumps = navigation.jumps
+        navigation.cursorRowsChanged(from: hidden, to: allRows)
+        XCTAssertEqual(navigation.jumps, jumps + 1)
+        XCTAssertEqual(navigation.scrollTarget(cursorRows: allRows), .item(.cursorSize))
+    }
+
     func testRevealingOneOfAPanesMatchesScrollsToThatOne() {
         var hidden = allRows
         hidden.clickEffect = false

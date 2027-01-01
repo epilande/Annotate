@@ -99,7 +99,7 @@ final class SettingsNavigation {
     private(set) var results = SettingsSearch.everyPane
     /// The search result the user chose, whose rows are tinted.
     private(set) var match: SettingsDestination?
-    /// The row that took the tint when a setting was changed, until a result is chosen again.
+    /// The searched row that turning a setting on last brought back, until a result is chosen again.
     private var revealed: SettingsDestination?
     /// Counts the times to scroll to `scrollTarget`, so choosing a result again scrolls back to it.
     private(set) var jumps = 0
@@ -134,12 +134,15 @@ final class SettingsNavigation {
         jumps += 1
     }
 
-    /// Follows the tint when changing a setting moves it, as when Dim Background brings back the
-    /// Clear Area Size the user searched for.
+    /// Scrolls to a searched row when turning a setting on brings it back, as Dim Background does
+    /// for Clear Area Size. Turning one off never scrolls, so the control just clicked stays put.
     @MainActor
     func cursorRowsChanged(from old: CursorRows, to new: CursorRows) {
-        let tinted = highlights(cursorRows: old)
-        guard let row = highlights(cursorRows: new).first(where: { !tinted.contains($0) }) else { return }
+        guard new.turnsOnSetting(since: old),
+            let row = targets.first(where: {
+                $0.pane == selection && old.hidden($0) != nil && new.hidden($0) == nil
+            })
+        else { return }
         revealed = row
         jumps += 1
     }
@@ -182,17 +185,19 @@ final class SettingsNavigation {
     /// count.
     @MainActor
     func highlights(cursorRows: CursorRows) -> [SettingsDestination] {
-        guard let match else { return [] }
-        var targets = [match]
-        if case .pane(let pane) = match {
-            targets = results.first { $0.pane == pane }?.matches.map(\.destination) ?? []
-        }
-        return targets
+        targets
             .map { cursorRows.hidden($0)?.substitute ?? $0 }
             .filter { $0.pane == selection }
     }
 
-    /// The tinted row to scroll to: the one that just took the tint, or else the first.
+    /// The rows the chosen result stands for, showing or not: itself, or a pane's matches.
+    private var targets: [SettingsDestination] {
+        guard let match else { return [] }
+        guard case .pane(let pane) = match else { return [match] }
+        return results.first { $0.pane == pane }?.matches.map(\.destination) ?? []
+    }
+
+    /// The tinted row to scroll to: the one just brought back, or else the first.
     @MainActor
     func scrollTarget(cursorRows: CursorRows) -> SettingsDestination? {
         let highlights = highlights(cursorRows: cursorRows)

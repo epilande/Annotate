@@ -512,6 +512,12 @@ struct CursorRows: Equatable {
             hasDimmingShortcut: !ShortcutManager.shared.getShortcut(for: .toggleBackgroundDimming).isEmpty)
     }
 
+    /// Whether a switch was turned on, a shortcut assigned, or another cursor style picked.
+    func turnsOnSetting(since old: CursorRows) -> Bool {
+        (spotlight && !old.spotlight) || (dimming && !old.dimming) || (clickEffect && !old.clickEffect)
+            || (hasDimmingShortcut && !old.hasDimmingShortcut) || style != old.style
+    }
+
     /// Why a row is hidden: the row to go to instead, which brings it back, and what to tell the
     /// user.
     struct Hidden: Equatable {
