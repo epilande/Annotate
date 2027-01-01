@@ -73,6 +73,18 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertFalse(found("lay").contains(.item(.showToolbar)), "The middle of \"Display\" must not match")
     }
 
+    func testASectionAndSettingWithOneTitleAreListedOnce() {
+        XCTAssertEqual(
+            SettingsSearch.results(for: "fade").first?.matches.filter { $0.title == "Fade Mode" }.map(\.destination),
+            [.item(.fadeMode)])
+    }
+
+    func testColorsIsListedUnderColorPicker() {
+        XCTAssertEqual(
+            found("palette color").filter { $0.pane == .shortcuts },
+            [.shortcut(.colorPicker), .item(.colorShortcuts)])
+    }
+
     func testAPaneNameAloneDoesNotListEverySettingInIt() {
         XCTAssertFalse(found("cursor").contains(.item(.dimmingAmount)))
         XCTAssertTrue(found("cursor dimming amount").contains(.item(.dimmingAmount)))
@@ -101,7 +113,9 @@ final class SettingsSearchTests: XCTestCase {
             XCTAssertTrue(found(row.title).contains(row.destination), row.title)
         }
         for section in SettingsSection.allCases {
-            XCTAssertTrue(found(section.title).contains(.section(section)), section.title)
+            let sameTitle = SettingsItem.allCases.first { $0.section == section && $0.title == section.title }
+            let destination = sameTitle.map(SettingsDestination.item) ?? .section(section)
+            XCTAssertEqual(found(section.title).filter { $0 == destination }, [destination], section.title)
         }
     }
 

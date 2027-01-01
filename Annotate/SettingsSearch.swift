@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// A place in Settings the search can go to.
-enum SettingsDestination: Hashable {
+enum SettingsDestination: Hashable, Sendable {
     case pane(SettingsPane)
     case section(SettingsSection)
     case item(SettingsItem)
@@ -24,14 +24,14 @@ enum SettingsDestination: Hashable {
 /// case and accents.
 @MainActor
 enum SettingsSearch {
-    struct Match: Equatable {
+    struct Match: Equatable, Sendable {
         let destination: SettingsDestination
         let title: String
         /// The title of the section a setting is in. Nil for a section itself.
         let context: String?
     }
 
-    struct Result: Equatable {
+    struct Result: Equatable, Sendable {
         let pane: SettingsPane
         /// The pane's matching sections and settings, in the order the pane shows them.
         let matches: [Match]
@@ -39,76 +39,104 @@ enum SettingsSearch {
         var destinations: [SettingsDestination] { [.pane(pane)] + matches.map(\.destination) }
     }
 
+    /// What a blank query gives.
+    nonisolated static let everyPane = SettingsPane.allCases.map { Result(pane: $0, matches: []) }
+
     /// The panes that match `query`. A blank query gives every pane, with no matches in them.
     static func results(for query: String) -> [Result] {
-        guard !isBlank(query) else {
-            return SettingsPane.allCases.map { Result(pane: $0, matches: []) }
-        }
+        guard !isBlank(query) else { return everyPane }
         let words = tokens(query)
         guard !words.isEmpty else { return [] }
-        return SettingsPane.allCases.compactMap { result(in: $0, for: words) }
+        return index.compactMap { result(in: $0, for: words) }
     }
 
     static func isBlank(_ query: String) -> Bool { query.allSatisfy(\.isWhitespace) }
 
-    private static func result(in pane: SettingsPane, for words: [String]) -> Result? {
-        let paneTerms = tokens([pane.title, pane.subtitle] + pane.keywords)
+    private static func result(in pane: IndexedPane, for words: [String]) -> Result? {
         var matches: [Match] = []
-        for section in SettingsSection.allCases where section.pane == pane {
-            let names = tokens([section.title] + section.keywords)
-            if Self.matches(words, own: names, inherited: paneTerms) {
-                matches.append(Match(destination: .section(section), title: section.title, context: nil))
+        for group in pane.groups {
+            let rows = group.rows.filter { Self.matches(words, own: $0.terms, inherited: pane.terms + group.names) }
+            // Fade Mode is both a section and the setting in it. Listing it once is enough.
+            if let section = group.section,
+                Self.matches(words, own: group.names, inherited: pane.terms),
+                !rows.contains(where: { $0.match.title == section.title }) {
+                matches.append(section)
             }
-            let inherited = paneTerms + names
-            let rows = rows(in: section).filter { Self.matches(words, own: $0.terms, inherited: inherited) }
             matches += rows.map(\.match)
         }
-        let untitled = rows(in: nil).filter { row in
-            row.match.destination.pane == pane && Self.matches(words, own: row.terms, inherited: paneTerms)
-        }
-        matches += untitled.map(\.match)
 
         // A section's subtitle sums up its rows, so it counts only when nothing closer matches.
-        if matches.isEmpty && !Self.matches(words, own: paneTerms, inherited: []) {
-            matches = SettingsSection.allCases
-                .filter {
-                    $0.pane == pane
-                        && Self.matches(words, own: tokens([$0.title, $0.subtitle] + $0.keywords), inherited: paneTerms)
-                }
-                .map { Match(destination: .section($0), title: $0.title, context: nil) }
+        if matches.isEmpty && !Self.matches(words, own: pane.terms, inherited: []) {
+            matches = pane.groups
+                .filter { Self.matches(words, own: $0.names + $0.subtitle, inherited: pane.terms) }
+                .compactMap(\.section)
             if matches.isEmpty { return nil }
         }
-        return Result(pane: pane, matches: matches)
+        return Result(pane: pane.pane, matches: matches)
     }
 
-    // MARK: - Rows
+    // MARK: - Index
 
-    private struct Row {
+    private struct IndexedPane {
+        let pane: SettingsPane
+        let terms: [String]
+        let groups: [IndexedGroup]
+    }
+
+    /// A section and its rows, or the rows of a pane that are in no section.
+    private struct IndexedGroup {
+        let section: Match?
+        var names: [String] = []
+        var subtitle: [String] = []
+        let rows: [IndexedRow]
+    }
+
+    private struct IndexedRow {
         let match: Match
         let terms: [String]
     }
 
-    /// Every row a pane can show, for the tests.
-    static var allRows: [Match] {
-        (SettingsSection.allCases.map(Optional.some) + [nil]).flatMap { rows(in: $0).map(\.match) }
+    /// The catalog split into words once, since none of it changes while the app runs.
+    private static let index: [IndexedPane] = SettingsPane.allCases.map { pane in
+        let groups = SettingsSection.allCases.filter { $0.pane == pane }.map { section in
+            IndexedGroup(
+                section: Match(destination: .section(section), title: section.title, context: nil),
+                names: tokens([section.title] + section.keywords),
+                subtitle: tokens(section.subtitle),
+                rows: rows(in: section))
+        }
+        let untitled = IndexedGroup(section: nil, rows: rows(in: nil).filter { $0.match.destination.pane == pane })
+        return IndexedPane(
+            pane: pane,
+            terms: tokens([pane.title, pane.subtitle] + pane.keywords),
+            groups: groups + [untitled])
     }
 
-    private static func rows(in section: SettingsSection?) -> [Row] {
-        func row(_ destination: SettingsDestination, _ title: String, _ terms: [String]) -> Row {
-            Row(
+    /// Every row a pane can show, for the tests.
+    static var allRows: [Match] {
+        index.flatMap(\.groups).flatMap(\.rows).map(\.match)
+    }
+
+    private static func rows(in section: SettingsSection?) -> [IndexedRow] {
+        func row(_ destination: SettingsDestination, _ title: String, _ terms: [String]) -> IndexedRow {
+            IndexedRow(
                 match: Match(destination: destination, title: title, context: section?.title),
                 terms: tokens([title] + terms))
         }
-        let items = SettingsItem.allCases.filter { $0.section == section }
+        var rows = SettingsItem.allCases.filter { $0.section == section }
             .map { row(.item($0), $0.title, [$0.detail ?? ""] + $0.keywords) }
-        guard let section else { return items }
+        guard let section else { return rows }
         let shortcuts = ShortcutKey.allCases.filter { $0.settingsSection == section }
             .map { row(.shortcut($0), $0.displayName, [$0.settingsDetail] + $0.settingsKeywords) }
-        let builtIn = section == .builtInShortcuts
-            ? ShortcutsSettingsView.builtInShortcuts.map {
+        // The Colors row is under Color Picker, the first shortcut in Utilities.
+        rows.insert(contentsOf: shortcuts.prefix(1), at: 0)
+        rows += shortcuts.dropFirst()
+        if section == .builtInShortcuts {
+            rows += ShortcutsSettingsView.builtInShortcuts.map {
                 row(.builtInShortcut($0.id), $0.label, [$0.keys, $0.description])
-            } : []
-        return shortcuts + items + builtIn
+            }
+        }
+        return rows
     }
 
     // MARK: - Matching

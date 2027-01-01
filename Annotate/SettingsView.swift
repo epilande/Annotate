@@ -95,6 +95,8 @@ final class SettingsNavigation {
     var requestsScreenRecording = false
 
     private(set) var searchText = ""
+    /// What `searchText` matches.
+    private(set) var results = SettingsSearch.everyPane
     /// The search result the user chose, whose rows are tinted.
     private(set) var match: SettingsDestination?
     /// Counts the times a result was chosen, so choosing one again scrolls back to it.
@@ -103,17 +105,19 @@ final class SettingsNavigation {
     /// Shows `pane` and ends any search, which could leave it out of the sidebar.
     @MainActor
     func show(_ pane: SettingsPane) {
-        searchText = ""
-        match = nil
+        search(for: "")
         selection = pane
     }
 
     /// Filters the sidebar. The open pane stays until the user picks a result.
     @MainActor
     func search(for text: String) {
+        // The field reports each keystroke twice: as an edit and as its action.
+        guard text != searchText else { return }
         searchText = text
-        if SettingsSearch.isBlank(text) || !destinations.contains(where: { $0 == match }) {
-            match = nil
+        results = SettingsSearch.results(for: text)
+        if let match, SettingsSearch.isBlank(text) || !destinations.contains(match) {
+            self.match = nil
         }
     }
 
@@ -154,17 +158,14 @@ final class SettingsNavigation {
         guard let match else { return [] }
         var targets = [match]
         if case .pane(let pane) = match {
-            targets = SettingsSearch.results(for: searchText).first { $0.pane == pane }?.matches.map(\.destination) ?? []
+            targets = results.first { $0.pane == pane }?.matches.map(\.destination) ?? []
         }
         return targets
             .map { cursorRows.hidden($0)?.substitute ?? $0 }
             .filter { $0.pane == selection }
     }
 
-    @MainActor
-    private var destinations: [SettingsDestination] {
-        SettingsSearch.results(for: searchText).flatMap(\.destinations)
-    }
+    private var destinations: [SettingsDestination] { results.flatMap(\.destinations) }
 }
 
 /// Debug builds name their branch, commit, and build date at the bottom of the sidebar, where
@@ -327,9 +328,8 @@ private struct SettingsSidebarList: View {
     }
 
     var body: some View {
-        let results = SettingsSearch.results(for: navigation.searchText)
         List(selection: selection) {
-            ForEach(results, id: \.pane) { result in
+            ForEach(navigation.results, id: \.pane) { result in
                 Label {
                     Text(result.pane.title)
                 } icon: {
@@ -344,7 +344,7 @@ private struct SettingsSidebarList: View {
             }
         }
         .overlay {
-            if results.isEmpty {
+            if navigation.results.isEmpty {
                 ContentUnavailableView.search(text: navigation.searchText)
             }
         }
