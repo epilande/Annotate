@@ -40,10 +40,12 @@ final class ClearAreaTests: XCTestCase {
 
     /// Trackpad points that change the size by `steps`.
     private func scroll(
-        steps: CGFloat, modifiers: NSEvent.ModifierFlags = ClearAreaScroll.modifiers
+        steps: CGFloat, modifiers: NSEvent.ModifierFlags = ClearAreaScroll.modifiers,
+        phase: CGScrollPhase? = nil, momentumPhase: CGMomentumScrollPhase = .none
     ) throws -> NSEvent {
         try XCTUnwrap(TestEvents.createScrollEvent(
-            deltaY: steps * ClearAreaScroll.pointsPerStep, modifierFlags: modifiers))
+            deltaY: steps * ClearAreaScroll.pointsPerStep, modifierFlags: modifiers,
+            phase: phase, momentumPhase: momentumPhase))
     }
 
     // MARK: - Input Mapping
@@ -137,6 +139,49 @@ final class ClearAreaTests: XCTestCase {
         window.scrollWheel(with: try scroll(steps: 5, modifiers: .command))
         XCTAssertEqual(manager.spotlightSize, 55)
         XCTAssertEqual(window.overlayView.currentLineWidth, 3.25)
+    }
+
+    func testRestOfAResizeGestureNeverSizesTheTool() throws {
+        let window = OverlayWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false)
+        defer { window.close() }
+        let view = try XCTUnwrap(window.overlayView)
+        view.pickerUserDefaultsOverride = defaults
+        view.currentLineWidth = 3
+        manager.backgroundDimmingEnabled = true
+        let keys: [SettingKey<CGFloat>] = [.lineWidth, .textFontSize, .counterFontSize]
+        let saved = keys.map { defaults.settings[$0] }
+
+        for tool in [ToolType.pen, .text, .counter] {
+            view.currentTool = tool
+            manager.spotlightSize = 50
+            window.scrollWheel(with: try scroll(steps: 5, phase: .began))
+            XCTAssertEqual(manager.spotlightSize, 55)
+
+            // Control goes up first, before the fingers lift and while the scroll coasts.
+            window.scrollWheel(with: try scroll(steps: 5, modifiers: [.option, .command], phase: .changed))
+            window.scrollWheel(with: try scroll(steps: 0, modifiers: .command, phase: .ended))
+            window.scrollWheel(with: try scroll(steps: 5, modifiers: .command, momentumPhase: .begin))
+            window.scrollWheel(with: try scroll(steps: 5, modifiers: .command, momentumPhase: .continuous))
+            window.scrollWheel(with: try scroll(steps: 5, momentumPhase: .continuous))
+            window.scrollWheel(with: try scroll(steps: 0, modifiers: .command, momentumPhase: .end))
+
+            XCTAssertEqual(manager.spotlightSize, 55, "\(tool)")
+            XCTAssertEqual(view.currentLineWidth, 3, "\(tool)")
+            XCTAssertEqual(keys.map { defaults.settings[$0] }, saved, "\(tool)")
+        }
+
+        // A mouse wheel has no gesture to belong to, and the next gesture is its own.
+        view.currentTool = .pen
+        window.scrollWheel(with: try scroll(steps: 5, modifiers: .command))
+        XCTAssertEqual(view.currentLineWidth, 3.25)
+        window.scrollWheel(with: try scroll(steps: 5, modifiers: .command, phase: .began))
+        window.scrollWheel(with: try scroll(steps: 5, modifiers: .command, momentumPhase: .continuous))
+        XCTAssertEqual(view.currentLineWidth, 3.75)
+        XCTAssertEqual(manager.spotlightSize, 55)
     }
 
     func testScrollOverTheToolbarResizes() throws {

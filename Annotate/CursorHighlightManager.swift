@@ -178,6 +178,8 @@ class CursorHighlightManager: @unchecked Sendable {
     // MARK: - Resizing by Scrolling
 
     private var clearAreaScroll = ClearAreaScroll()
+    /// Whether the latest trackpad gesture has resized the circle.
+    private var isResizeGesture = false
 
     /// Reads the held modifier keys each animation frame. Tests replace it.
     var heldModifiers: @MainActor () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
@@ -196,10 +198,18 @@ class CursorHighlightManager: @unchecked Sendable {
 
     /// Resizes the spotlight and the clear area when `event` is a scroll with the resize modifiers
     /// held. Returns false for every other scroll, which the caller handles as usual.
+    ///
+    /// The rest of a resize gesture does nothing once a modifier is let go. Otherwise, with Command
+    /// still held, its movement and momentum would change the stroke, font, or counter size.
     func resizeClearArea(with event: NSEvent) -> Bool {
-        guard ClearAreaScroll.matches(event.modifierFlags), canResizeClearArea else { return false }
+        if !event.phase.isDisjoint(with: [.mayBegin, .began]) { isResizeGesture = false }
+        guard ClearAreaScroll.matches(event.modifierFlags), canResizeClearArea else {
+            // A mouse wheel's events have no phase and belong to no gesture.
+            return isResizeGesture && !(event.phase.isEmpty && event.momentumPhase.isEmpty)
+        }
         // A flick's momentum would carry the size on after the fingers lift.
         guard event.momentumPhase.isEmpty else { return true }
+        if !event.phase.isEmpty { isResizeGesture = true }
         let change = clearAreaScroll.change(
             deltaY: event.scrollingDeltaY,
             isPrecise: event.hasPreciseScrollingDeltas,

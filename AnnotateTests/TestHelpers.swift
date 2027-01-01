@@ -167,7 +167,9 @@ enum TestEvents {
     
     static func createScrollEvent(
         deltaY: CGFloat,
-        modifierFlags: NSEvent.ModifierFlags = []
+        modifierFlags: NSEvent.ModifierFlags = [],
+        phase: CGScrollPhase? = nil,
+        momentumPhase: CGMomentumScrollPhase = .none
     ) -> NSEvent? {
         // Create a CGEvent for scroll wheel
         guard let cgEvent = CGEvent(
@@ -184,6 +186,12 @@ enum TestEvents {
         // Set modifier flags
         cgEvent.flags = CGEventFlags(rawValue: UInt64(modifierFlags.rawValue))
         
+        // A trackpad's phases. A mouse wheel has neither.
+        if let phase {
+            cgEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+        }
+        cgEvent.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(momentumPhase.rawValue))
+
         // Convert to NSEvent
         return NSEvent(cgEvent: cgEvent)
     }
