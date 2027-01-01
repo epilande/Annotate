@@ -311,6 +311,84 @@ final class ClearAreaTests: XCTestCase {
         XCTAssertEqual(manager.dimmingScale, 1)
     }
 
+    // MARK: - Entrance With Only Show While Annotating
+
+    /// Launches the app with dimming and the spotlight on, shown only while annotating.
+    private func launchAnnotatingOnly(alwaysOn: Bool) throws -> AppDelegate {
+        defaults.settings[.alwaysOnMode] = alwaysOn
+        defaults.settings[.backgroundDimmingEnabled] = true
+        defaults.settings[.cursorHighlightEnabled] = true
+        defaults.settings[.spotlightRequiresOverlay] = true
+        manager = makeManager()
+        CursorHighlightManager.shared = manager
+        BoardManager.shared = BoardManager(userDefaults: defaults)
+        ShortcutManager.shared = ShortcutManager(userDefaults: defaults)
+
+        let appDelegate = AppDelegate(userDefaults: defaults)
+        appDelegate.applicationDidFinishLaunching(
+            Notification(name: NSApplication.didFinishLaunchingNotification))
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        appDelegate.pointerLocationOverride = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
+        let deadline = Date().addingTimeInterval(10)
+        while !appDelegate.isReadyForActions && Date() < deadline { wait(for: 0.01) }
+        XCTAssertTrue(appDelegate.isReadyForActions)
+        XCTAssertEqual(appDelegate.alwaysOnMode, alwaysOn)
+        return appDelegate
+    }
+
+    private func tearDown(_ appDelegate: AppDelegate) {
+        appDelegate.overlayWindows.values.forEach { $0.stopFadeLoop() }
+        appDelegate.tearDownAfterLaunch()
+    }
+
+    private func assertSetSize(_ message: String, line: UInt = #line) {
+        XCTAssertTrue(manager.shouldShowDimming, message, line: line)
+        XCTAssertEqual(manager.dimmingScale, 1, message, line: line)
+        XCTAssertEqual(manager.spotlightScale, 1, message, line: line)
+    }
+
+    private func assertNarrowing(_ message: String, line: UInt = #line) {
+        XCTAssertEqual(manager.dimmingScale, ClearAreaEntrance.startScale, message, line: line)
+        XCTAssertEqual(manager.spotlightScale, ClearAreaEntrance.startScale, message, line: line)
+    }
+
+    func testAlwaysOnDoesNotNarrowAtLaunchOrWhenSwitchingToDrawing() throws {
+        let appDelegate = try launchAnnotatingOnly(alwaysOn: true)
+        defer { tearDown(appDelegate) }
+        assertSetSize("Launch")
+
+        appDelegate.toggleOverlay()
+        XCTAssertTrue(appDelegate.isInteractiveOverlayOpen)
+        assertSetSize("Always-On to drawing with the overlay shortcut")
+
+        appDelegate.toggleAlwaysOnMode()
+        assertSetSize("Drawing to Always-On")
+
+        appDelegate.switchTool(to: .pen)
+        XCTAssertTrue(appDelegate.isInteractiveOverlayOpen)
+        assertSetSize("Always-On to drawing by picking a tool")
+
+        appDelegate.toggleOverlay()
+        XCTAssertFalse(manager.shouldShowDimming)
+        appDelegate.toggleOverlay()
+        assertNarrowing("Hidden to drawing")
+    }
+
+    func testEnteringAlwaysOnFromHiddenNarrows() throws {
+        let appDelegate = try launchAnnotatingOnly(alwaysOn: false)
+        defer { tearDown(appDelegate) }
+        XCTAssertFalse(manager.shouldShowDimming)
+
+        appDelegate.toggleAlwaysOnMode()
+        assertNarrowing("Hidden to Always-On")
+
+        now += ClearAreaEntrance.duration
+        appDelegate.toggleAlwaysOnMode()
+        XCTAssertFalse(manager.shouldShowDimming)
+        appDelegate.toggleAlwaysOnMode()
+        assertNarrowing("Hidden and shown again")
+    }
+
     func testFramesStopDrawingOnceTheEntranceEnds() throws {
         let display = try XCTUnwrap(NSScreen.main).frame
         manager.pointerLocation = { NSPoint(x: display.midX, y: display.midY) }

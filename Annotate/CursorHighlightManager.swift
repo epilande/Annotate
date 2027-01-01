@@ -243,9 +243,22 @@ class CursorHighlightManager: @unchecked Sendable {
     private var isDimmingTurnedOn: Bool { backgroundDimmingEnabled && overlayGateSatisfied }
     private var isSpotlightTurnedOn: Bool { cursorHighlightEnabled && overlayGateSatisfied }
 
-    private func updateEntrances() {
+    private var isChangingOverlays = false
+
+    /// Runs `change`, which shows or hides overlays, and compares the effects only before and after
+    /// it. Overlays that close and open again within it never hid the effects, so nothing narrows.
+    /// Without `playsEntrance`, effects it does bring up show at their set size right away.
+    func changeOverlays(playsEntrance: Bool = true, _ change: () -> Void) {
+        isChangingOverlays = true
+        change()
+        isChangingOverlays = false
+        updateEntrances(animates: playsEntrance && !reducesMotion())
+        notifyStateChanged()
+    }
+
+    private func updateEntrances(animates: Bool) {
+        guard !isChangingOverlays else { return }
         let time = entranceClock()
-        let animates = !reducesMotion()
         dimmingEntrance.update(isOn: isDimmingTurnedOn, animates: animates, at: time)
         spotlightEntrance.update(isOn: isSpotlightTurnedOn, animates: animates, at: time)
     }
@@ -630,7 +643,7 @@ class CursorHighlightManager: @unchecked Sendable {
     // MARK: - Notifications
 
     private func notifyStateChanged() {
-        updateEntrances()
+        updateEntrances(animates: !reducesMotion())
         NotificationCenter.default.post(name: .cursorHighlightStateChanged, object: nil)
     }
 }
