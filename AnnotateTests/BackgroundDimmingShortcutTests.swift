@@ -40,23 +40,33 @@ final class BackgroundDimmingShortcutTests: XCTestCase {
 
         ShortcutManager.shared.setShortcut("j", for: .toggleBackgroundDimming)
         window.keyDown(with: key)
-        XCTAssertTrue(manager.cursorHighlightEnabled)
-        XCTAssertTrue(manager.spotlightDimmingEnabled)
+        XCTAssertTrue(manager.backgroundDimmingEnabled)
+        XCTAssertFalse(manager.cursorHighlightEnabled)
 
         window.keyDown(with: key)
-        XCTAssertFalse(manager.spotlightDimmingEnabled)
+        XCTAssertFalse(manager.backgroundDimmingEnabled)
+        XCTAssertFalse(manager.cursorHighlightEnabled)
+
+        // As the shortcut worked up to 1.10.0.
+        manager.dimmingShortcutShowsSpotlight = true
+        window.keyDown(with: key)
+        XCTAssertTrue(manager.backgroundDimmingEnabled)
+        XCTAssertTrue(manager.cursorHighlightEnabled)
+
+        window.keyDown(with: key)
+        XCTAssertFalse(manager.backgroundDimmingEnabled)
         XCTAssertTrue(manager.cursorHighlightEnabled)
 
         ShortcutManager.shared.clearShortcut(tool: .toggleBackgroundDimming)
         window.keyDown(with: key)
-        XCTAssertFalse(manager.spotlightDimmingEnabled)
+        XCTAssertFalse(manager.backgroundDimmingEnabled)
     }
 
     func testEmptyKeyDoesNotMatchUnassignedShortcut() throws {
         let key = try XCTUnwrap(TestEvents.createKeyEvent(type: .keyDown, keyCode: 0, characters: ""))
         window.keyDown(with: key)
         XCTAssertFalse(CursorHighlightManager.shared.cursorHighlightEnabled)
-        XCTAssertFalse(CursorHighlightManager.shared.spotlightDimmingEnabled)
+        XCTAssertFalse(CursorHighlightManager.shared.backgroundDimmingEnabled)
     }
 
     func testBracketBindingsTakePrecedenceOverSizeStepping() throws {
@@ -68,8 +78,7 @@ final class BackgroundDimmingShortcutTests: XCTestCase {
         for (characters, keyCode): (String, UInt16) in [("[", 33), ("]", 30)] {
             ShortcutManager.shared.setShortcut(characters, for: .toggleBackgroundDimming)
             for useSendEvent in [false, true] {
-                manager.cursorHighlightEnabled = false
-                manager.spotlightDimmingEnabled = false
+                manager.backgroundDimmingEnabled = false
                 window.overlayView.currentLineWidth = 3
                 let key = try XCTUnwrap(TestEvents.createKeyEvent(
                     type: .keyDown, keyCode: keyCode, characters: characters,
@@ -86,8 +95,7 @@ final class BackgroundDimmingShortcutTests: XCTestCase {
                     window.keyDown(with: repeatKey)
                 }
 
-                XCTAssertTrue(manager.cursorHighlightEnabled)
-                XCTAssertTrue(manager.spotlightDimmingEnabled)
+                XCTAssertTrue(manager.backgroundDimmingEnabled)
                 XCTAssertEqual(window.overlayView.currentLineWidth, 3)
 
                 if useSendEvent {
@@ -95,8 +103,7 @@ final class BackgroundDimmingShortcutTests: XCTestCase {
                 } else {
                     window.keyDown(with: key)
                 }
-                XCTAssertFalse(manager.spotlightDimmingEnabled)
-                XCTAssertTrue(manager.cursorHighlightEnabled)
+                XCTAssertFalse(manager.backgroundDimmingEnabled)
                 XCTAssertEqual(window.overlayView.currentLineWidth, 3)
             }
         }
@@ -107,20 +114,20 @@ final class BackgroundDimmingShortcutTests: XCTestCase {
         let repeatKey = try XCTUnwrap(TestEvents.createKeyEvent(
             type: .keyDown, keyCode: 38, characters: "j", isARepeat: true))
         window.keyDown(with: repeatKey)
-        XCTAssertFalse(CursorHighlightManager.shared.spotlightDimmingEnabled)
+        XCTAssertFalse(CursorHighlightManager.shared.backgroundDimmingEnabled)
 
         for modifiers: NSEvent.ModifierFlags in [.command, .control, .option, .shift] {
             let key = try XCTUnwrap(TestEvents.createKeyEvent(
                 type: .keyDown, keyCode: 38, modifierFlags: modifiers, characters: "j"))
             window.keyDown(with: key)
-            XCTAssertFalse(CursorHighlightManager.shared.spotlightDimmingEnabled)
+            XCTAssertFalse(CursorHighlightManager.shared.backgroundDimmingEnabled)
         }
     }
 
     func testShortcutDoesNotToggleWhileEditingAnnotationText() throws {
-        XCTAssertFalse(CursorHighlightManager.shared.spotlightDimmingEnabled, "Before creating field")
+        XCTAssertFalse(CursorHighlightManager.shared.backgroundDimmingEnabled, "Before creating field")
         window.overlayView.createTextField(at: NSPoint(x: 100, y: 100), withText: "Label")
-        XCTAssertFalse(CursorHighlightManager.shared.spotlightDimmingEnabled, "After creating field")
+        XCTAssertFalse(CursorHighlightManager.shared.backgroundDimmingEnabled, "After creating field")
         XCTAssertNotNil(window.overlayView.activeTextField)
         for (characters, keyCode): (String, UInt16) in [("j", 38), ("[", 33), ("]", 30)] {
             ShortcutManager.shared.setShortcut(characters, for: .toggleBackgroundDimming)
@@ -129,7 +136,7 @@ final class BackgroundDimmingShortcutTests: XCTestCase {
 
             window.keyDown(with: key)
 
-            XCTAssertFalse(CursorHighlightManager.shared.spotlightDimmingEnabled)
+            XCTAssertFalse(CursorHighlightManager.shared.backgroundDimmingEnabled)
         }
     }
 }

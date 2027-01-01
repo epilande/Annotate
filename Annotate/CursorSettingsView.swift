@@ -10,7 +10,10 @@ struct CursorSettingsView: View {
     @State private var effectColor: Color = Color(CursorHighlightManager.shared.effectColor)
     @State private var effectSize: Double = Double(CursorHighlightManager.shared.effectSize)
     @State private var spotlightSize: Double = Double(CursorHighlightManager.shared.spotlightSize)
-    @State private var spotlightDimmingEnabled: Bool = CursorHighlightManager.shared.spotlightDimmingEnabled
+    @State private var backgroundDimmingEnabled: Bool = CursorHighlightManager.shared.backgroundDimmingEnabled
+    @State private var dimmingShortcutShowsSpotlight: Bool =
+        CursorHighlightManager.shared.dimmingShortcutShowsSpotlight
+    @State private var hasDimmingShortcut: Bool = Self.dimmingShortcutIsAssigned
     @State private var spotlightAutoDimEnabled: Bool = CursorHighlightManager.shared.spotlightAutoDimEnabled
     @State private var spotlightDimmingOpacity: Double =
         Double(CursorHighlightManager.shared.spotlightDimmingOpacity) * 100
@@ -78,40 +81,39 @@ struct CursorSettingsView: View {
                 }
 
                 if cursorHighlightEnabled {
+                    spotlightSizeRow(title: "Spotlight Size")
+                }
+
+                Toggle(isOn: $backgroundDimmingEnabled) {
+                    Text("Dim Background")
+                    Text("Darken the screen except around the cursor")
+                }
+                .onChange(of: backgroundDimmingEnabled) { _, newValue in
+                    // Skip values `syncState()` copied from the manager.
+                    guard newValue != CursorHighlightManager.shared.backgroundDimmingEnabled else { return }
+                    CursorHighlightManager.shared.backgroundDimmingEnabled = newValue
+                }
+
+                if backgroundDimmingEnabled {
                     SettingsSliderRow(
-                        title: "Spotlight Size",
-                        value: $spotlightSize,
-                        range: 30...100,
-                        boundsText: { "\(Int($0))" }
-                    )
-                    .onChange(of: spotlightSize) { _, newValue in
+                        title: "Dimming Amount",
+                        value: $spotlightDimmingOpacity,
+                        range: 20...90
+                    ) { "\(Int($0))%" }
+                    .onChange(of: spotlightDimmingOpacity) { _, newValue in
                         Task { @MainActor in
-                            CursorHighlightManager.shared.spotlightSize = CGFloat(newValue)
+                            CursorHighlightManager.shared.spotlightDimmingOpacity = CGFloat(newValue / 100)
                         }
                     }
 
-                    Toggle(isOn: $spotlightDimmingEnabled) {
-                        Text("Dim Background")
-                        Text("Darken the screen except around the cursor")
+                    // The spotlight's size also sets the clear area, so without the spotlight
+                    // the same setting shows here.
+                    if !cursorHighlightEnabled {
+                        spotlightSizeRow(title: "Clear Area Size")
                     }
-                    .onChange(of: spotlightDimmingEnabled) { _, _ in
-                        CursorHighlightManager.shared.spotlightDimmingEnabled = spotlightDimmingEnabled
-                    }
+                }
 
-                    if spotlightDimmingEnabled {
-                        SettingsSliderRow(
-                            title: "Dimming Amount",
-                            value: $spotlightDimmingOpacity,
-                            range: 20...90,
-                            boundsText: { "\(Int($0))%" }
-                        )
-                        .onChange(of: spotlightDimmingOpacity) { _, newValue in
-                            Task { @MainActor in
-                                CursorHighlightManager.shared.spotlightDimmingOpacity = CGFloat(newValue / 100)
-                            }
-                        }
-                    }
-
+                if cursorHighlightEnabled {
                     Toggle(isOn: $spotlightAutoDimEnabled) {
                         Text("Dim Automatically")
                         Text("Turn on background dimming whenever the spotlight is enabled")
@@ -119,13 +121,15 @@ struct CursorSettingsView: View {
                     .onChange(of: spotlightAutoDimEnabled) { _, _ in
                         CursorHighlightManager.shared.spotlightAutoDimEnabled = spotlightAutoDimEnabled
                     }
+                }
 
-                    Toggle(isOn: $spotlightRequiresOverlay) {
-                        Text("Only Show While Annotating")
-                        Text("Show the spotlight only while the overlay is active")
+                if hasDimmingShortcut {
+                    Toggle(isOn: $dimmingShortcutShowsSpotlight) {
+                        Text("Dimming Shortcut Shows Spotlight")
+                        Text("Turning dimming on with its shortcut also enables the spotlight")
                     }
-                    .onChange(of: spotlightRequiresOverlay) { _, _ in
-                        CursorHighlightManager.shared.spotlightRequiresOverlay = spotlightRequiresOverlay
+                    .onChange(of: dimmingShortcutShowsSpotlight) { _, _ in
+                        CursorHighlightManager.shared.dimmingShortcutShowsSpotlight = dimmingShortcutShowsSpotlight
                     }
                 }
 
@@ -168,16 +172,27 @@ struct CursorSettingsView: View {
                         Text("Effect Color")
                     }
                 }
+
+                if clickEffectsEnabled || cursorHighlightEnabled || backgroundDimmingEnabled {
+                    Toggle(isOn: $spotlightRequiresOverlay) {
+                        Text("Only Show While Annotating")
+                        Text("Show these effects only while the overlay is active")
+                    }
+                    .onChange(of: spotlightRequiresOverlay) { _, _ in
+                        CursorHighlightManager.shared.spotlightRequiresOverlay = spotlightRequiresOverlay
+                    }
+                }
             } header: {
                 SettingsHeader(
                     icon: "cursorarrow.motionlines",
                     color: .pink,
                     title: "Cursor Highlight",
-                    subtitle: "Spotlight and click effects for presentations"
+                    subtitle: "Spotlight, dimming, and click effects for presentations"
                 )
             }
 
-            if clickEffectsEnabled || cursorHighlightEnabled || activeCursorStyle != .none {
+            if clickEffectsEnabled || cursorHighlightEnabled || backgroundDimmingEnabled
+                || activeCursorStyle != .none {
                 Section {
                     if excludedAppBundleIDs.isEmpty {
                         Text("No excluded applications")
@@ -231,6 +246,23 @@ struct CursorSettingsView: View {
         }
     }
 
+    private static var dimmingShortcutIsAssigned: Bool {
+        !ShortcutManager.shared.getShortcut(for: .toggleBackgroundDimming).isEmpty
+    }
+
+    private func spotlightSizeRow(title: String) -> some View {
+        SettingsSliderRow(
+            title: title,
+            value: $spotlightSize,
+            range: 30...100
+        ) { "\(Int($0))" }
+        .onChange(of: spotlightSize) { _, newValue in
+            Task { @MainActor in
+                CursorHighlightManager.shared.spotlightSize = CGFloat(newValue)
+            }
+        }
+    }
+
     /// Pulls the current manager values into local state so external changes
     /// (menu bar toggles, shortcuts) are reflected while the pane is open.
     private func syncState() {
@@ -241,7 +273,9 @@ struct CursorSettingsView: View {
         effectColor = Color(CursorHighlightManager.shared.effectColor)
         effectSize = Double(CursorHighlightManager.shared.effectSize)
         spotlightSize = Double(CursorHighlightManager.shared.spotlightSize)
-        spotlightDimmingEnabled = CursorHighlightManager.shared.spotlightDimmingEnabled
+        backgroundDimmingEnabled = CursorHighlightManager.shared.backgroundDimmingEnabled
+        dimmingShortcutShowsSpotlight = CursorHighlightManager.shared.dimmingShortcutShowsSpotlight
+        hasDimmingShortcut = Self.dimmingShortcutIsAssigned
         spotlightAutoDimEnabled = CursorHighlightManager.shared.spotlightAutoDimEnabled
         spotlightDimmingOpacity = Double(CursorHighlightManager.shared.spotlightDimmingOpacity) * 100
         activeCursorStyle = CursorHighlightManager.shared.activeCursorStyle
@@ -253,7 +287,7 @@ struct CursorSettingsView: View {
         let panel = NSOpenPanel()
         panel.title = "Exclude Application"
         panel.prompt = "Exclude"
-        panel.message = "Choose an application to suppress cursor spotlight and click effects in."
+        panel.message = "Choose an application to suppress cursor spotlight, dimming, and click effects in."
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true

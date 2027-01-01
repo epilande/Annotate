@@ -131,6 +131,33 @@ final class CursorHighlightWindowTests: XCTestCase {
         return count
     }
 
+    func testDimmingWithoutTheSpotlightDrawsOnlyTheDimming() throws {
+        try setUpGatedWindow()
+        defer { tearDownGatedWindow() }
+        manager.cursorPosition = NSPoint(x: display.midX, y: display.midY)
+        manager.spotlightDimmingOpacity = 0.7
+        manager.backgroundDimmingEnabled = true
+
+        window.updateVisibility()
+
+        XCTAssertTrue(window.isVisible)
+        XCTAssertNotNil(window.animationDisplayLink)
+        let dimming = try XCTUnwrap(layer("dimming") as? CAShapeLayer)
+        XCTAssertEqual(dimming.opacity, 0.7, accuracy: 0.001)
+        let path = try XCTUnwrap(dimming.path)
+        XCTAssertFalse(path.contains(.zero, using: .evenOdd), "The area at the cursor stays clear")
+        XCTAssertTrue(path.contains(CGPoint(x: display.width, y: 0), using: .evenOdd))
+        XCTAssertEqual(try layer("spotlight").opacity, 0)
+        XCTAssertEqual(try layer("holdRing").opacity, 0)
+
+        // With both off no full-screen window stays up and nothing animates.
+        manager.backgroundDimmingEnabled = false
+        window.updateVisibility()
+        XCTAssertFalse(window.isVisible)
+        XCTAssertNil(window.animationDisplayLink)
+        XCTAssertEqual(try layer("dimming").opacity, 0)
+    }
+
     func testFramesWithAStillCursorDrawNothing() throws {
         try setUpGatedWindow()
         defer { tearDownGatedWindow() }

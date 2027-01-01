@@ -46,7 +46,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: "Activation shortcuts and application behavior"
         case .tools: "Color palette and defaults for annotation tools"
         case .board: "Board background appearance and visibility"
-        case .cursor: "Cursor style, spotlight, and click effects"
+        case .cursor: "Cursor style, spotlight, dimming, and click effects"
         case .capture: "Where screenshots go and Screen Recording access"
         case .shortcuts: "Keyboard shortcuts for tools and utilities"
         }

@@ -229,7 +229,7 @@ struct ShortcutsSettingsView: View {
                 ShortcutSettingRow(
                     tool: .toggleBackgroundDimming,
                     label: "Toggle Background Dimming",
-                    description: "Toggle dimming while annotating; enables the spotlight if needed",
+                    description: "Toggle dimming while annotating",
                     shortcuts: $shortcuts,
                     editingShortcut: $editingShortcut
                 )

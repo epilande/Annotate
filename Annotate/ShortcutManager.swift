@@ -245,6 +245,7 @@ class ShortcutManager: @unchecked Sendable {
         self.globalShortcutProvider = globalShortcutProvider
         makeRoomForBlueShortcut()
         moveClearAllToCommandDelete()
+        keepDimmingShortcutShowingSpotlight()
         // Existing assignments win over newly introduced defaults. Persist the unbound state
         // so clearing the old assignment later does not silently enable a second action.
         // Every other action counts, including other newly editable ones a user already customized.
@@ -294,6 +295,13 @@ class ShortcutManager: @unchecked Sendable {
             }
         }
         settings[.clearAllUsesCommandDelete] = true
+    }
+
+    /// Up to 1.10.0 Toggle Background Dimming also turned the spotlight on. Keeps that for users
+    /// who already have the shortcut. Runs once, so a shortcut assigned later only dims.
+    private func keepDimmingShortcutShowingSpotlight() {
+        guard !settings.hasValue(for: .dimmingShortcutShowsSpotlight) else { return }
+        settings[.dimmingShortcutShowsSpotlight] = !binding(for: .toggleBackgroundDimming).key.isEmpty
     }
 
     func binding(for tool: ShortcutKey) -> ShortcutBinding {

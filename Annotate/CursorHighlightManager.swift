@@ -115,8 +115,9 @@ class CursorHighlightManager: @unchecked Sendable {
         }
     }
 
-    /// Whether the cursor spotlight is on. Turning it on resets background dimming
+    /// Whether the cursor spotlight is on. Turning it on resets the dimming that comes with it
     /// to the `spotlightAutoDimEnabled` preference so dimming never surprises the user.
+    /// Dimming turned on by itself stays on either way.
     var cursorHighlightEnabled: Bool {
         get { settings[.cursorHighlightEnabled] }
         set {
@@ -173,17 +174,48 @@ class CursorHighlightManager: @unchecked Sendable {
 
     // MARK: - Background Dimming Settings
 
-    /// Enables the spotlight if needed, then toggles dimming without changing click effects.
-    func toggleSpotlightDimming() {
-        if !cursorHighlightEnabled {
-            cursorHighlightEnabled = true
-            spotlightDimmingEnabled = true
-        } else {
-            spotlightDimmingEnabled.toggle()
+    /// Whether the background is dimmed, by itself or along with the spotlight.
+    ///
+    /// Dimming turned on while the spotlight is on belongs to the spotlight and turns off with
+    /// it. Dimming turned on while the spotlight is off stays on until it is turned off.
+    var backgroundDimmingEnabled: Bool {
+        get {
+            settings[.backgroundDimmingEnabled] || (cursorHighlightEnabled && spotlightDimmingEnabled)
+        }
+        set {
+            if !newValue {
+                settings[.backgroundDimmingEnabled] = false
+                settings[.spotlightDimmingEnabled] = false
+            } else if cursorHighlightEnabled {
+                settings[.spotlightDimmingEnabled] = true
+            } else {
+                settings[.backgroundDimmingEnabled] = true
+            }
+            notifyStateChanged()
         }
     }
 
-    /// Whether the screen darkens around the spotlight, leaving a clear area at the cursor.
+    /// Whether the Toggle Background Dimming shortcut also turns the spotlight on.
+    var dimmingShortcutShowsSpotlight: Bool {
+        get { settings[.dimmingShortcutShowsSpotlight] }
+        set {
+            settings[.dimmingShortcutShowsSpotlight] = newValue
+            notifyStateChanged()
+        }
+    }
+
+    /// What the Toggle Background Dimming shortcut does. Never changes click effects, and turns
+    /// the spotlight on only with `dimmingShortcutShowsSpotlight`.
+    func toggleBackgroundDimmingFromShortcut() {
+        let turningOn = !backgroundDimmingEnabled
+        if turningOn && dimmingShortcutShowsSpotlight && !cursorHighlightEnabled {
+            cursorHighlightEnabled = true
+        }
+        backgroundDimmingEnabled = turningOn
+    }
+
+    /// The dimming that comes with the spotlight. It has no effect while the spotlight is off.
+    /// Use `backgroundDimmingEnabled` for whether the background is dimmed at all.
     var spotlightDimmingEnabled: Bool {
         get { settings[.spotlightDimmingEnabled] }
         set {
@@ -193,7 +225,7 @@ class CursorHighlightManager: @unchecked Sendable {
     }
 
     /// When on, enabling the cursor spotlight also turns on background dimming.
-    /// Dimming otherwise starts off each time the spotlight is enabled.
+    /// Dimming that comes with the spotlight otherwise starts off each time.
     var spotlightAutoDimEnabled: Bool {
         get { settings[.spotlightAutoDim] }
         set {
@@ -273,9 +305,10 @@ class CursorHighlightManager: @unchecked Sendable {
         cursorHighlightAvailable && !isMouseDown
     }
 
-    /// Dimming stays visible during clicks, unlike the glow which yields to the ring.
+    /// Dimming needs no spotlight, and stays visible during clicks, unlike the glow which yields
+    /// to the ring.
     var shouldShowDimming: Bool {
-        cursorHighlightAvailable && spotlightDimmingEnabled
+        backgroundDimmingEnabled && overlayGateSatisfied && !isSuppressed
     }
 
     var hasActiveAnimation: Bool {
@@ -338,7 +371,7 @@ class CursorHighlightManager: @unchecked Sendable {
         AppDelegate.shared?.overlayWindows.values.contains { $0.isVisible } ?? false
     }
 
-    /// "Only Show While Annotating" applies to the whole cursor-highlight feature.
+    /// "Only Show While Annotating" applies to the spotlight, dimming, and click effects.
     private var overlayGateSatisfied: Bool {
         !spotlightRequiresOverlay || hasAnyActiveOverlay()
     }
