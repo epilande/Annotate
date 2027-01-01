@@ -101,6 +101,7 @@ final class SettingsNavigation {
     private(set) var jumps = 0
 
     /// Shows `pane` and ends any search, which could leave it out of the sidebar.
+    @MainActor
     func show(_ pane: SettingsPane) {
         searchText = ""
         match = nil
@@ -116,9 +117,11 @@ final class SettingsNavigation {
         }
     }
 
-    /// Goes to a search result.
-    func open(_ destination: SettingsDestination) {
-        selection = destination.pane
+    /// Goes to a search result, or to the row that brings a hidden one back. That row can be in
+    /// another pane: Dimming Shortcut Shows Spotlight needs a shortcut from the Shortcuts pane.
+    @MainActor
+    func open(_ destination: SettingsDestination, cursorRows: CursorRows = .current) {
+        selection = (cursorRows.hidden(destination)?.substitute ?? destination).pane
         match = destination
         jumps += 1
     }
@@ -144,7 +147,8 @@ final class SettingsNavigation {
     }
 
     /// The rows to tint. Choosing a pane tints everything that matched in it, and a row that
-    /// isn't showing passes its tint to the row that brings it back.
+    /// isn't showing passes its tint to the row that brings it back. Only rows in the open pane
+    /// count.
     @MainActor
     func highlights(cursorRows: CursorRows) -> [SettingsDestination] {
         guard let match else { return [] }
@@ -152,7 +156,9 @@ final class SettingsNavigation {
         if case .pane(let pane) = match {
             targets = SettingsSearch.results(for: searchText).first { $0.pane == pane }?.matches.map(\.destination) ?? []
         }
-        return targets.map { target in cursorRows.hidden(target).map { .item($0.substitute) } ?? target }
+        return targets
+            .map { cursorRows.hidden($0)?.substitute ?? $0 }
+            .filter { $0.pane == selection }
     }
 
     @MainActor

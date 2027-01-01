@@ -512,9 +512,10 @@ struct CursorRows: Equatable {
             hasDimmingShortcut: !ShortcutManager.shared.getShortcut(for: .toggleBackgroundDimming).isEmpty)
     }
 
-    /// Why a row is hidden: the visible row to go to instead, and what to tell the user.
+    /// Why a row is hidden: the row to go to instead, which brings it back, and what to tell the
+    /// user.
     struct Hidden: Equatable {
-        let substitute: SettingsItem
+        let substitute: SettingsDestination
         let hint: String
     }
 
@@ -524,23 +525,23 @@ struct CursorRows: Equatable {
     func hidden(_ destination: SettingsDestination) -> Hidden? {
         switch destination {
         case .item(.cursorSize) where style != .circle && style != .crosshair:
-            Hidden(substitute: .cursorStyle, hint: "Pick Circle or Crosshair first")
+            Hidden(substitute: .item(.cursorStyle), hint: "Pick Circle or Crosshair first")
         case .item(.spotlightSize) where !spotlight, .item(.dimAutomatically) where !spotlight:
-            Hidden(substitute: .cursorSpotlight, hint: "Turn on the spotlight first")
+            Hidden(substitute: .item(.cursorSpotlight), hint: "Turn on the spotlight first")
         case .item(.clearAreaSize) where spotlight:
-            Hidden(substitute: .spotlightSize, hint: "Set by \(SettingsItem.spotlightSize.title)")
+            Hidden(substitute: .item(.spotlightSize), hint: "Set by \(SettingsItem.spotlightSize.title)")
         case .item(.clearAreaSize) where !dimming, .item(.dimmingAmount) where !dimming:
-            Hidden(substitute: .dimBackground, hint: "Turn on Dim Background first")
+            Hidden(substitute: .item(.dimBackground), hint: "Turn on Dim Background first")
         case .item(.dimmingShortcutShowsSpotlight) where !hasDimmingShortcut:
-            Hidden(substitute: .dimBackground, hint: "Assign the dimming shortcut first")
+            Hidden(substitute: .shortcut(.toggleBackgroundDimming), hint: "Assign its shortcut first")
         case .item(.clickEffectSize) where !clickEffect:
-            Hidden(substitute: .clickEffect, hint: "Turn on the click effect first")
+            Hidden(substitute: .item(.clickEffect), hint: "Turn on the click effect first")
         case .item(.effectColor) where !clickEffect && !spotlight:
-            Hidden(substitute: .cursorSpotlight, hint: "Turn on the spotlight first")
+            Hidden(substitute: .item(.cursorSpotlight), hint: "Turn on the spotlight first")
         case .item(.onlyShowWhileAnnotating) where !clickEffect && !spotlight && !dimming:
-            Hidden(substitute: .cursorSpotlight, hint: "Turn on the spotlight first")
+            Hidden(substitute: .item(.cursorSpotlight), hint: "Turn on the spotlight first")
         case .section(.hideEffectsIn) where !clickEffect && !spotlight && !dimming && style == .none:
-            Hidden(substitute: .cursorSpotlight, hint: "Turn on the spotlight first")
+            Hidden(substitute: .item(.cursorSpotlight), hint: "Turn on the spotlight first")
         default:
             nil
         }

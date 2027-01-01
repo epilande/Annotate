@@ -187,8 +187,7 @@ final class SettingsSearchTests: XCTestCase {
                 for destination in destinations {
                     guard let hidden = rows.hidden(destination) else { continue }
                     hiddenCount += 1
-                    XCTAssertTrue(rows.shows(hidden.substitute), "\(destination) points at a hidden row in \(rows)")
-                    XCTAssertEqual(hidden.substitute.pane, destination.pane)
+                    XCTAssertNil(rows.hidden(hidden.substitute), "\(destination) points at a hidden row in \(rows)")
                 }
             }
         }
@@ -203,7 +202,7 @@ final class SettingsSearchTests: XCTestCase {
         rows.spotlight = true
         XCTAssertFalse(rows.shows(.clearAreaSize))
         XCTAssertTrue(rows.shows(.spotlightSize))
-        XCTAssertEqual(rows.hidden(.item(.clearAreaSize))?.substitute, .spotlightSize)
+        XCTAssertEqual(rows.hidden(.item(.clearAreaSize))?.substitute, .item(.spotlightSize))
     }
 
     // MARK: - Navigation
@@ -217,7 +216,7 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(navigation.selection, .general, "Typing must not switch panes")
         XCTAssertEqual(navigation.highlights(cursorRows: allRows), [])
 
-        navigation.open(.item(.spotlightSize))
+        navigation.open(.item(.spotlightSize), cursorRows: allRows)
         XCTAssertEqual(navigation.selection, .cursor)
         XCTAssertEqual(navigation.highlights(cursorRows: allRows), [.item(.spotlightSize)])
 
@@ -234,10 +233,24 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(navigation.highlights(cursorRows: allRows), [.item(.boardOpacity)])
     }
 
+    func testASettingThatNeedsAShortcutOpensTheShortcutsPane() {
+        var rows = allRows
+        rows.hasDimmingShortcut = false
+        let navigation = SettingsNavigation()
+        navigation.search(for: "dimming shortcut")
+        navigation.open(.item(.dimmingShortcutShowsSpotlight), cursorRows: rows)
+        XCTAssertEqual(navigation.selection, .shortcuts)
+        XCTAssertEqual(navigation.highlights(cursorRows: rows), [.shortcut(.toggleBackgroundDimming)])
+
+        navigation.open(.pane(.cursor), cursorRows: rows)
+        XCTAssertEqual(navigation.selection, .cursor)
+        XCTAssertFalse(navigation.highlights(cursorRows: rows).contains { $0.pane != .cursor })
+    }
+
     func testClearingTheSearchKeepsThePaneAndDropsTheTint() {
         let navigation = SettingsNavigation()
         navigation.search(for: "radius")
-        navigation.open(.item(.spotlightSize))
+        navigation.open(.item(.spotlightSize), cursorRows: allRows)
         navigation.search(for: "")
         XCTAssertEqual(navigation.selection, .cursor)
         XCTAssertNil(navigation.match)
@@ -247,7 +260,7 @@ final class SettingsSearchTests: XCTestCase {
     func testAResultTypedAwayIsNoLongerChosen() {
         let navigation = SettingsNavigation()
         navigation.search(for: "spotlight")
-        navigation.open(.item(.spotlightSize))
+        navigation.open(.item(.spotlightSize), cursorRows: allRows)
         navigation.search(for: "spotlight size")
         XCTAssertEqual(navigation.match, .item(.spotlightSize))
         navigation.search(for: "dock")
