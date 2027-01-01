@@ -180,7 +180,16 @@ class CursorHighlightManager: @unchecked Sendable {
     private var clearAreaScroll = ClearAreaScroll()
     /// Whether the latest trackpad gesture has resized the circle.
     private var isResizeGesture = false
+    /// When to give the mouse back if the resize gesture goes quiet, or nil when none is going on.
+    private var resizeGestureDeadline: CFTimeInterval?
 
+    /// How long fingers can rest on the trackpad mid-resize before the gesture counts as over.
+    static let restingResizeGap: CFTimeInterval = 1
+    /// The same once the fingers lift. Momentum starts right away and arrives every frame.
+    static let coastingResizeGap: CFTimeInterval = 0.2
+
+    /// Times the gaps in a resize gesture. Tests replace it.
+    var scrollClock: @MainActor () -> CFTimeInterval = { CACurrentMediaTime() }
     /// Reads the held modifier keys each animation frame. Tests replace it.
     var heldModifiers: @MainActor () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
     /// Reads the pressed mouse buttons each animation frame. Tests replace it.
@@ -190,10 +199,29 @@ class CursorHighlightManager: @unchecked Sendable {
     /// so it doesn't count as gone.
     var canResizeClearArea: Bool { cursorHighlightAvailable || shouldShowDimming }
 
-    /// Whether the cursor window has to take the scroll wheel from the app below it. Never with
-    /// a mouse button down, which would cut off a drag.
+    /// Whether the cursor window has to take the scroll wheel from the app below it: while the
+    /// modifiers are held, and after that until the resize gesture ends, or its momentum would
+    /// scroll the app. Never with a mouse button down, which would cut off a drag.
     var wantsClearAreaScroll: Bool {
-        ClearAreaScroll.matches(heldModifiers()) && canResizeClearArea && pressedMouseButtons() == 0
+        (ClearAreaScroll.matches(heldModifiers()) || isResizeGestureGoingOn)
+            && canResizeClearArea && pressedMouseButtons() == 0
+    }
+
+    private var isResizeGestureGoingOn: Bool {
+        resizeGestureDeadline.map { scrollClock() < $0 } ?? false
+    }
+
+    /// Follows the resize gesture to its end: the last of its momentum, or the lift when none
+    /// comes. The deadline covers an end that never arrives, so the mouse is never held for long.
+    private func trackResizeGesture(with event: NSEvent) {
+        let isWheel = event.phase.isEmpty && event.momentumPhase.isEmpty
+        let isOver = !event.momentumPhase.isDisjoint(with: [.ended, .cancelled])
+        guard isResizeGesture, !isWheel, !isOver else {
+            resizeGestureDeadline = nil
+            return
+        }
+        let hasLifted = !event.momentumPhase.isEmpty || !event.phase.isDisjoint(with: [.ended, .cancelled])
+        resizeGestureDeadline = scrollClock() + (hasLifted ? Self.coastingResizeGap : Self.restingResizeGap)
     }
 
     /// Resizes the spotlight and the clear area when `event` is a scroll with the resize modifiers
@@ -203,6 +231,7 @@ class CursorHighlightManager: @unchecked Sendable {
     /// still held, its movement and momentum would change the stroke, font, or counter size.
     func resizeClearArea(with event: NSEvent) -> Bool {
         if !event.phase.isDisjoint(with: [.mayBegin, .began]) { isResizeGesture = false }
+        defer { trackResizeGesture(with: event) }
         guard ClearAreaScroll.matches(event.modifierFlags), canResizeClearArea else {
             // A mouse wheel's events have no phase and belong to no gesture.
             return isResizeGesture && !(event.phase.isEmpty && event.momentumPhase.isEmpty)
