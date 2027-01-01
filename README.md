@@ -530,8 +530,8 @@ Each row can clear its shortcut (Not Set) or restore that row's default; **Reset
 **Toggle Background Dimming** is unassigned by default. Assign a key to use it while annotating. It dims without the spotlight, unless **Dimming Shortcut Shows Spotlight** is on in Cursor settings; turning dimming off never turns the spotlight off. This shortcut does not change click effects or the Dim Automatically preference.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/0dcdd2c2-a26d-4fd4-9860-8f7340554ada">
-  <img width="700" alt="Annotate settings window" src="https://github.com/user-attachments/assets/10958639-d83e-40c6-876b-c975003dec6f" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/fb34037d-3d94-4893-aa8d-b5946ffadcfb">
+  <img width="700" alt="Annotate settings window" src="https://github.com/user-attachments/assets/a8152b88-f437-483a-9866-43669af3a515" />
 </picture>
 
 ## 🔄 Auto-Updates
