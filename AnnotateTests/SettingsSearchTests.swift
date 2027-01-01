@@ -292,6 +292,10 @@ final class SettingsSearchTests: XCTestCase {
         navigation.moveMatch(by: -1)
         navigation.moveMatch(by: -1)
         XCTAssertEqual(navigation.match, .pane(.general))
+
+        navigation.search(for: "json")
+        navigation.moveMatch(by: -1)
+        XCTAssertEqual(navigation.match, .item(.saveAnnotationData), "Up starts from the last result")
     }
 
     func testReturnAndArrowsDoNothingWithoutASearch() {

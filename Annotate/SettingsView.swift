@@ -143,7 +143,7 @@ final class SettingsNavigation {
         guard !SettingsSearch.isBlank(searchText) else { return }
         let destinations = destinations
         guard let match, let index = destinations.firstIndex(of: match) else {
-            openMatch()
+            if let end = offset > 0 ? destinations.first : destinations.last { open(end) }
             return
         }
         guard destinations.indices.contains(index + offset) else { return }
@@ -213,40 +213,40 @@ struct SettingsView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SettingsSidebarList(navigation: navigation, cursorRows: cursorRows)
-            .settingsScrollEdgeEffect()
-            .navigationSplitViewColumnWidth(min: 220, ideal: 240)
-            .modifier(BuildIdentityFooter(identity: BuildIdentity.current))
-            .safeAreaInset(edge: .top) {
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        Image(nsImage: NSApp.applicationIconImage)
-                            .resizable()
-                            .frame(width: 44, height: 44)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Annotate")
-                                .font(.headline)
-                            Text("Version \(appVersion)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    SettingsSearchField(
-                        text: navigation.searchText,
-                        focusRequests: searchFocusRequests,
-                        onChange: { navigation.search(for: $0) },
-                        onCommand: { command in
-                            switch command {
-                            case .open: navigation.openMatch()
-                            case .next: navigation.moveMatch(by: 1)
-                            case .previous: navigation.moveMatch(by: -1)
+                .settingsScrollEdgeEffect()
+                .navigationSplitViewColumnWidth(min: 220, ideal: 240)
+                .modifier(BuildIdentityFooter(identity: BuildIdentity.current))
+                .safeAreaInset(edge: .top) {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 10) {
+                            Image(nsImage: NSApp.applicationIconImage)
+                                .resizable()
+                                .frame(width: 44, height: 44)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Annotate")
+                                    .font(.headline)
+                                Text("Version \(appVersion)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
+                            Spacer()
                         }
-                    )
+                        SettingsSearchField(
+                            text: navigation.searchText,
+                            focusRequests: searchFocusRequests,
+                            onChange: { navigation.search(for: $0) },
+                            onCommand: { command in
+                                switch command {
+                                case .open: navigation.openMatch()
+                                case .next: navigation.moveMatch(by: 1)
+                                case .previous: navigation.moveMatch(by: -1)
+                                }
+                            }
+                        )
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-            }
         } detail: {
             ScrollViewReader { proxy in
                 detail
@@ -294,16 +294,15 @@ struct SettingsView: View {
     }
 
     private func scrollToMatch(_ proxy: ScrollViewProxy) async {
-        guard let target = navigation.highlights(cursorRows: cursorRows).first else { return }
+        guard navigation.match != nil else { return }
         // A pane that is only now opening has no rows to scroll to until it lays out.
         try? await Task.sleep(for: .milliseconds(50))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, let target = navigation.highlights(cursorRows: cursorRows).first else { return }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
             proxy.scrollTo(target, anchor: .center)
         }
     }
 }
-
 
 /// The sidebar's panes, or while searching, each matching pane with its matches under it.
 private struct SettingsSidebarList: View {
