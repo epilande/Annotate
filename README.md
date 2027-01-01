@@ -446,7 +446,7 @@ Access the Settings panel from the menu bar icon or by pressing <kbd>Command</kb
 
 Settings are organized into a sidebar with six panes: **General**, **Tools**, **Board**, **Cursor**, **Capture**, and **Shortcuts**.
 
-To find a setting, type in the search field at the top of the sidebar, or press <kbd>Command</kbd> + <kbd>F</kbd> to jump to it. The sidebar narrows to the panes, sections, and settings that match every word, including common synonyms such as "hotkey" or "radius". Click a result, or use the arrow keys and <kbd>Return</kbd>, to open its pane with the setting scrolled into view and highlighted. If a setting only shows once another one is on, the result says which and highlights that one. <kbd>Esc</kbd> clears the search.
+To find a setting, type in the search field at the top of the sidebar, or press <kbd>Command</kbd> + <kbd>F</kbd> to jump to it. The sidebar narrows to the panes, sections, and settings that match every word, including common synonyms such as "hotkey" or "radius". Click a result, or use the arrow keys and <kbd>Return</kbd>, to open its pane with the setting scrolled into view and highlighted. If a setting only shows once another one is on, the result says which and highlights that one. Turn it on, and the pane scrolls to the setting you searched for. <kbd>Esc</kbd> clears the search.
 
 ### General
 

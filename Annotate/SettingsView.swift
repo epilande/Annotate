@@ -99,7 +99,9 @@ final class SettingsNavigation {
     private(set) var results = SettingsSearch.everyPane
     /// The search result the user chose, whose rows are tinted.
     private(set) var match: SettingsDestination?
-    /// Counts the times a result was chosen, so choosing one again scrolls back to it.
+    /// The row that took the tint when a setting was changed, until a result is chosen again.
+    private var revealed: SettingsDestination?
+    /// Counts the times to scroll to `scrollTarget`, so choosing a result again scrolls back to it.
     private(set) var jumps = 0
 
     /// Shows `pane` and ends any search, which could leave it out of the sidebar.
@@ -128,6 +130,17 @@ final class SettingsNavigation {
         let cursorRows = cursorRows ?? .current
         selection = (cursorRows.hidden(destination)?.substitute ?? destination).pane
         match = destination
+        revealed = nil
+        jumps += 1
+    }
+
+    /// Follows the tint when changing a setting moves it, as when Dim Background brings back the
+    /// Clear Area Size the user searched for.
+    @MainActor
+    func cursorRowsChanged(from old: CursorRows, to new: CursorRows) {
+        let tinted = highlights(cursorRows: old)
+        guard let row = highlights(cursorRows: new).first(where: { !tinted.contains($0) }) else { return }
+        revealed = row
         jumps += 1
     }
 
@@ -177,6 +190,13 @@ final class SettingsNavigation {
         return targets
             .map { cursorRows.hidden($0)?.substitute ?? $0 }
             .filter { $0.pane == selection }
+    }
+
+    /// The tinted row to scroll to: the one that just took the tint, or else the first.
+    @MainActor
+    func scrollTarget(cursorRows: CursorRows) -> SettingsDestination? {
+        let highlights = highlights(cursorRows: cursorRows)
+        return highlights.first { $0 == revealed } ?? highlights.first
     }
 
     private var destinations: [SettingsDestination] { results.flatMap(\.destinations) }
@@ -278,10 +298,10 @@ struct SettingsView: View {
         .frame(minWidth: 780, minHeight: 580)
         .background { findShortcut }
         .onReceive(NotificationCenter.default.publisher(for: .cursorHighlightStateChanged)) { _ in
-            cursorRows = .current
+            updateCursorRows()
         }
         .onReceive(NotificationCenter.default.publisher(for: .shortcutsDidChange)) { _ in
-            cursorRows = .current
+            updateCursorRows()
         }
     }
 
@@ -307,11 +327,17 @@ struct SettingsView: View {
         .accessibilityHidden(true)
     }
 
+    private func updateCursorRows() {
+        let rows = CursorRows.current
+        navigation.cursorRowsChanged(from: cursorRows, to: rows)
+        cursorRows = rows
+    }
+
     private func scrollToMatch(_ proxy: ScrollViewProxy) async {
         guard navigation.match != nil else { return }
-        // A pane that is only now opening has no rows to scroll to until it lays out.
+        // A pane or a row that is only now showing can't be scrolled to until it lays out.
         try? await Task.sleep(for: .milliseconds(50))
-        guard !Task.isCancelled, let target = navigation.highlights(cursorRows: cursorRows).first else { return }
+        guard !Task.isCancelled, let target = navigation.scrollTarget(cursorRows: cursorRows) else { return }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
             proxy.scrollTo(target, anchor: .center)
         }
